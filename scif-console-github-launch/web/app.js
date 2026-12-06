@@ -46,15 +46,49 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new TypeError("Saved SCIF Console state must be an object.");
+    }
+
+    const items = Array.isArray(parsed.items)
+      ? parsed.items.map(normalizeItem).filter(Boolean)
+      : structuredClone(DEFAULT_STATE.items);
+
     return {
-      activeCompany: parsed.activeCompany || DEFAULT_STATE.activeCompany,
-      loggedInUser: parsed.loggedInUser || DEFAULT_STATE.loggedInUser,
-      activeTab: parsed.activeTab || DEFAULT_STATE.activeTab,
-      items: Array.isArray(parsed.items) && parsed.items.length ? parsed.items : structuredClone(DEFAULT_STATE.items)
+      activeCompany: typeof parsed.activeCompany === "string" ? parsed.activeCompany : DEFAULT_STATE.activeCompany,
+      loggedInUser: typeof parsed.loggedInUser === "string" ? parsed.loggedInUser : DEFAULT_STATE.loggedInUser,
+      activeTab: ["pfmea", "overview"].includes(parsed.activeTab) ? parsed.activeTab : DEFAULT_STATE.activeTab,
+      items
     };
-  } catch (_) {
+  } catch (error) {
+    console.warn("Could not load saved SCIF Console state; using sample data.", error);
     return structuredClone(DEFAULT_STATE);
   }
+}
+
+function normalizeItem(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+
+  const ratings = ["sev", "occ", "det"].map((key) => Number(item[key]));
+  const textFields = ["id", "process", "failureMode", "effect", "cause"];
+  if (
+    textFields.some((key) => typeof item[key] !== "string" || !item[key].trim()) ||
+    ratings.some((rating) => !Number.isInteger(rating) || rating < 1 || rating > 10)
+  ) {
+    return null;
+  }
+
+  return {
+    id: item.id,
+    process: item.process,
+    failureMode: item.failureMode,
+    effect: item.effect,
+    cause: item.cause,
+    sev: ratings[0],
+    occ: ratings[1],
+    det: ratings[2],
+    action: typeof item.action === "string" ? item.action : ""
+  };
 }
 
 let state = loadState();
@@ -62,7 +96,17 @@ let state = loadState();
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (_) {}
+  } catch (error) {
+    console.error("Could not save SCIF Console state to local storage.", error);
+  }
+}
+
+function getNextItemId() {
+  const highestId = state.items.reduce((highest, item) => {
+    const match = /^PFM-(\d+)$/i.exec(item.id);
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 100);
+  return `PFM-${highestId + 1}`;
 }
 
 function calcRpn(item) {
@@ -246,9 +290,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("addPfmeaForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const nextNum = 101 + state.items.length;
     const newItem = {
-      id: `PFM-${nextNum}`,
+      id: getNextItemId(),
       process: document.getElementById("fProcess").value.trim(),
       failureMode: document.getElementById("fMode").value.trim(),
       effect: document.getElementById("fEffect").value.trim(),

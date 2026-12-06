@@ -23,3 +23,9 @@ To build desktop binaries:
 ```bash
 npm run dist
 ```
+
+Run the app tests with:
+
+```bash
+npm test
+```
