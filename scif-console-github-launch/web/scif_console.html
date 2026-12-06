@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SCIF Console — PFMEA &amp; Risk Console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1 class="brand-title">SCIF Console</h1>
+      <p class="brand-sub">PFMEA Risk &amp; RPN Reporting Suite</p>
+    </div>
+    <div class="toolbar no-print">
+      <label for="companyInput">Company</label>
+      <input id="companyInput" type="text" placeholder="Company Name" />
+      <label for="operatorInput">Operator</label>
+      <input id="operatorInput" type="text" placeholder="Operator Name" />
+      <button id="printPfmeaReportBtn" type="button" class="primary">Print / Save PDF</button>
+      <button id="exportJsonBtn" type="button">Export JSON</button>
+      <button id="resetDemoBtn" type="button">Reset Sample Data</button>
+    </div>
+  </header>
+
+  <nav class="tabs no-print" aria-label="Console Views">
+    <button type="button" class="tab-btn active" data-tab="pfmea">PFMEA &amp; RPN</button>
+    <button type="button" class="tab-btn" data-tab="overview">Executive Overview</button>
+  </nav>
+
+  <main class="container">
+    <section class="kpis">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Failure Modes</div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">High RPN (&ge; 120)</div>
+        <div class="kpi-value" id="kpiHigh">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Medium RPN (60–119)</div>
+        <div class="kpi-value" id="kpiMed">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Average RPN</div>
+        <div class="kpi-value" id="kpiAvg">0.0</div>
+      </div>
+    </section>
+
+    <section id="tabPfmea" class="panel">
+      <form id="addPfmeaForm" class="form-grid no-print">
+        <div class="field">
+          <label for="fProcess">Process Step</label>
+          <input id="fProcess" type="text" required placeholder="e.g. Weld Station 2" />
+        </div>
+        <div class="field">
+          <label for="fMode">Potential Failure Mode</label>
+          <input id="fMode" type="text" required placeholder="e.g. Incomplete fusion" />
+        </div>
+        <div class="field">
+          <label for="fEffect">Failure Effect</label>
+          <input id="fEffect" type="text" required placeholder="e.g. Joint crack under load" />
+        </div>
+        <div class="field">
+          <label for="fCause">Potential Cause</label>
+          <input id="fCause" type="text" required placeholder="e.g. Wire feed slip" />
+        </div>
+        <div class="field">
+          <label for="fSev">Severity (1–10)</label>
+          <input id="fSev" type="number" min="1" max="10" value="5" required />
+        </div>
+        <div class="field">
+          <label for="fOcc">Occurrence (1–10)</label>
+          <input id="fOcc" type="number" min="1" max="10" value="5" required />
+        </div>
+        <div class="field">
+          <label for="fDet">Detection (1–10)</label>
+          <input id="fDet" type="number" min="1" max="10" value="5" required />
+        </div>
+        <div class="field">
+          <label for="fAction">Recommended Action</label>
+          <input id="fAction" type="text" placeholder="e.g. Add encoder check" />
+        </div>
+        <div class="field">
+          <button type="submit" class="primary">Add Row</button>
+        </div>
+      </form>
+
+      <div id="pfmeaPrintHeader" class="print-only-header">
+        <div class="print-title">PFMEA RISK &amp; RPN REPORT</div>
+        <div class="print-meta" id="pfmeaPrintMeta">Company: — | Operator: — | Printed: —</div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Process</th>
+              <th>Failure Mode</th>
+              <th>Effect</th>
+              <th>Cause</th>
+              <th>S</th>
+              <th>O</th>
+              <th>D</th>
+              <th>RPN</th>
+              <th>Recommended Action</th>
+              <th class="no-print">Action</th>
+            </tr>
+          </thead>
+          <tbody id="pfmeaTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="rpnChartCanvas"></canvas>
+      </div>
+    </section>
+
+    <section id="tabOverview" class="panel hidden">
+      <h2>Executive Summary</h2>
+      <p>Use <strong>Print / Save PDF</strong> from the top toolbar to generate a formatted PFMEA Risk &amp; RPN report complete with active company, operator, and print timestamp.</p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

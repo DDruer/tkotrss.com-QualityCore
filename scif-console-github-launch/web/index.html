@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SCIF Console — Public Shared Web Launch</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .launch-banner {
+      background: rgba(56, 189, 248, 0.12);
+      border-bottom: 1px solid var(--border);
+      padding: 0.6rem 1.5rem;
+      font-size: 0.85rem;
+      color: #bae6fd;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .launch-banner a {
+      color: #38bdf8;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="launch-banner no-print">
+    <span><strong>Public Shared Web Release</strong> — Ready for GitHub Pages / Static Hosting</span>
+    <a href="scif_console.html">Open Fullscreen Console</a>
+  </div>
+  <iframe
+    src="scif_console.html"
+    title="SCIF Console Shared Web App"
+    style="width: 100%; height: calc(100vh - 42px); border: 0; display: block;"
+  ></iframe>
+</body>
+</html>
