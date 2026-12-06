@@ -2,6 +2,11 @@
   "name": "scif-console-desktop",
   "version": "1.0.0",
   "description": "SCIF Console Desktop Application",
+  "author": "DDruer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DDruer/tkotrss.com-QualityCore.git"
+  },
   "main": "main.js",
   "scripts": {
     "start": "electron .",
