@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   deploy-web:
+    if: vars.PAGES_ENABLED == 'true'
     permissions:
       contents: read
       pages: write
@@ -28,8 +29,6 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload static web site artifact
         uses: actions/upload-pages-artifact@v3
