@@ -56,6 +56,10 @@ jobs:
         working-directory: scif-console-github-launch/desktop
         run: npm install
 
+      - name: Test desktop and web app state handling
+        working-directory: scif-console-github-launch/desktop
+        run: npm test
+
       - name: Package desktop app
         working-directory: scif-console-github-launch/desktop
         run: npm run pack
