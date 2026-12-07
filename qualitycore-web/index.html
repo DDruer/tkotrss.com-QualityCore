@@ -509,19 +509,19 @@ img.plogo { max-height: 16mm; max-width: 55mm; object-fit: contain; margin-right
       };
     });
   }
-  function signIn() {
+  function signIn(noSeed) {
     let accounts = readAccounts();
-    if (!accounts.length) { accounts = [Object.assign({}, SEED_ADMIN)]; writeAccounts(accounts); }
+    if (!accounts.length && !noSeed) { accounts = [Object.assign({}, SEED_ADMIN)]; writeAccounts(accounts); }
     let lastId = null; try { lastId = localStorage.getItem('qc_account'); } catch (e) { }
     const remembered = accounts.find(a => a.id === lastId);
     if (remembered) return remembered.mustChange ? forceNewPassword(remembered) : Promise.resolve(remembered);
     const app = document.getElementById('app');
     return new Promise(resolve => {
-      const remember = async a => { if (a.mustChange) a = await forceNewPassword(a); try { localStorage.setItem('qc_account', a.id); } catch (e) { } resolve(a); };
+      const remember = async a => { if (a.mustChange) a = await forceNewPassword(a); try { localStorage.setItem('qc_account', a.id); } catch (e) { } try { await W.save(); } catch (e) { } resolve(a); };
       if (!accounts.length) {
         app.innerHTML = `<div class="qcw-clients">
           <div class="qcw-brand qcw-logo"><img class="tkot-logo" src="${TKOT_LOGO}" alt="TKOT"><b>QualityCore</b><span>Software developed by TKOT RSS</span></div>
-          <h1>Create the administrator sign-in</h1>
+          <h1>Create your sign-in</h1>
           <p class="small">This is the first time QualityCore has run in this browser. Create the sign-in you will use to add companies and other users.</p>
           <form id="qcw-su" class="inline" style="gap:8px;flex-wrap:wrap;flex-direction:column;align-items:stretch">
             <input id="qcw-u" type="text" inputmode="email" placeholder="Email" maxlength="80" autocomplete="username">
@@ -538,7 +538,7 @@ img.plogo { max-height: 16mm; max-width: 55mm; object-fit: contain; margin-right
           const msg = document.getElementById('qcw-msg');
           if (!u.trim() || !p1) { msg.textContent = 'Enter your email and a password.'; return; }
           if (p1 !== p2) { msg.textContent = 'Passwords do not match.'; return; }
-          if (p1.length < 4) { msg.textContent = 'Use at least 4 characters.'; return; }
+          if (passProblem(p1)) { msg.textContent = passProblem(p1); return; }
           try { remember(await addAccount(u, p1, true, [])); } catch (x) { msg.textContent = x.message; }
         };
         return;
@@ -552,9 +552,12 @@ img.plogo { max-height: 16mm; max-width: 55mm; object-fit: contain; margin-right
           <input id="qcw-p" type="password" autocomplete="current-password" placeholder="Password">
           <button class="primary" type="submit">Sign in</button>
         </form>
+        ${accounts.length === 1 && accounts[0].id === 'u-ddruer' && accounts[0].mustChange ? '<p class="small" style="margin-top:10px"><a href="#" id="qcw-new">First time using QualityCore on this computer? Create your own sign-in</a></p>' : ''}
         <div id="qcw-msg" class="small"></div>
         <p class="small qcw-foot">QualityCore · developed by TKOT RSS · everything stays in this browser</p>
       </div>`;
+      const nw = document.getElementById('qcw-new');
+      if (nw) nw.onclick = e => { e.preventDefault(); writeAccounts([]); signIn(true).then(resolve); };
       document.getElementById('qcw-si').onsubmit = async e => {
         e.preventDefault();
         const u = document.getElementById('qcw-u').value, p = document.getElementById('qcw-p').value;
