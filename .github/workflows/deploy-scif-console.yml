@@ -1,4 +1,4 @@
-name: Build & Deploy SCIF Console
+name: Build & Deploy QualityCore web portal and SCIF Console
 
 on:
   push:
@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   deploy-web:
-    if: vars.PAGES_ENABLED == 'true'
     permissions:
       contents: read
       pages: write
@@ -30,10 +29,16 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Assemble site (QualityCore at the root, SCIF console under /scif-console/)
+        run: |
+          mkdir -p _site/scif-console
+          cp -a qualitycore-web/. _site/
+          cp -a scif-console-github-launch/web/. _site/scif-console/
+
       - name: Upload static web site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: scif-console-github-launch/web
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
