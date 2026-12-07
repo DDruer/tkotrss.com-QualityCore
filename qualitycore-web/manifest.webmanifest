@@ -1,0 +1,15 @@
+{
+  "name": "QualityCore - APQP, PPAP and QMS by TKOT RSS",
+  "short_name": "QualityCore",
+  "description": "APQP, PPAP, quality, statistics and EHS management. Developed by TKOT RSS.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e3cc8",
+  "icons": [
+    { "src": "qualitycore-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "qualitycore-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "qualitycore-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
