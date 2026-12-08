@@ -19,7 +19,8 @@ import time
 import urllib.error
 import urllib.request
 
-os.environ.setdefault('TZ', 'America/Toronto')
+# Toronto time for every date the engine writes; a POSIX rule, so it works without a time-zone database
+os.environ['TZ'] = os.environ.get('QC_TZ') or 'EST5EDT,M3.2.0,M11.1.0'
 try:
     time.tzset()
 except AttributeError:
