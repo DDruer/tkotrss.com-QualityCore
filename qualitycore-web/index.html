@@ -3623,10 +3623,12 @@ for n in os.listdir('/data'):
              : `<div class="field"><label class="req">Temporary password (8+, letters and numbers)</label><input id="u_pw" type="text" value="${esc(tempPw())}"></div>`}</div>
       <p class="small muted" id="u_rd"></p>`;
     const roleDesc = m => { const r = rl.find(x => x.id === +$('#u_rl', m).value); $('#u_rd', m).textContent = r ? r.description : ''; };
-    $('#nu').onclick = () => QC.modal('New user', form({}) + '<p class="small">The user must choose their own password at first sign-in. Give them the address of this server and the temporary password.</p>',
+    $('#nu').onclick = () => QC.modal('New user', form({}) + '<p class="small">The user must choose their own password at first sign-in. After you click Create user, QualityCore opens an e-mail with their sign-in details, ready to send from your Outlook. Fill in their e-mail address so it goes straight to them.</p>',
       [{ label: 'Cancel', value: null }, { label: 'Create user', cls: 'primary', onClick: async m => {
         await QC.api('POST', 'admin/users', { username: $('#u_un', m).value.trim(), full_name: $('#u_fn', m).value, email: $('#u_em', m).value, department: $('#u_dp', m).value, role_id: +$('#u_rl', m).value, password: $('#u_pw', m).value });
-        QC.toast('User created. Temporary password: ' + $('#u_pw', m).value, 'ok'); QC.users = await QC.api('GET', 'users'); users(main);
+        const nu = { username: $('#u_un', m).value.trim(), full_name: $('#u_fn', m).value, email: $('#u_em', m).value.trim() }, npw = $('#u_pw', m).value;
+        QC.toast('User created.', 'ok'); QC.users = await QC.api('GET', 'users'); users(main);
+        setTimeout(() => welcomeEmail(nu, npw, false), 0);
       } }], { onOpen: m => { $('#u_rl', m).onchange = () => roleDesc(m); roleDesc(m); } });
     $$('[data-e]', main).forEach(b => b.onclick = () => {
       const u = list.find(x => x.id === +b.dataset.e);
@@ -3639,8 +3641,51 @@ for n in os.listdir('/data'):
       const u = list.find(x => x.id === +b.dataset.p);
       const pw = await QC.prompt('Reset password for ' + u.username, 'New temporary password (the user must change it at next sign-in; this also unlocks the account and signs them out everywhere):', tempPw());
       if (!pw) return;
-      try { await QC.api('POST', 'admin/users/' + u.id + '/reset', { password: pw }); QC.toast('Password reset. Temporary password: ' + pw, 'ok'); users(main); } catch (e) { QC.toast(e.message, 'err'); }
+      try { await QC.api('POST', 'admin/users/' + u.id + '/reset', { password: pw }); QC.toast('Password reset.', 'ok'); users(main); welcomeEmail(u, pw, true); } catch (e) { QC.toast(e.message, 'err'); }
     });
+  }
+  /* sign-in details e-mail: opens a ready-to-send message in the administrator's own Outlook */
+  function welcomeEmail(u, pw, isReset) {
+    const site = window.QC_CLOUD ? location.origin + '/' : 'https://qualitycore-delta.vercel.app/';
+    const icon = site + 'QualityCore-Desktop-Icon.zip';
+    const first = String(u.full_name || u.username || '').trim().split(/\s+/)[0] || 'there';
+    const me = (QC.me && QC.me.user && (QC.me.user.full_name || QC.me.user.username)) || '';
+    const subject = isReset ? 'Your QualityCore password has been reset' : 'Your QualityCore sign-in details';
+    const body = [
+      'Hi ' + first + ',', '',
+      isReset ? 'Your QualityCore password has been reset. Your account is unlocked and ready to use.'
+              : 'You now have access to QualityCore, our shared quality system. It runs online, so you can use it from any computer with an internet connection, and everyone works in the same live data.',
+      '',
+      'Sign-in address: ' + site,
+      'User name: ' + u.username + (u.email ? '  (your e-mail ' + u.email + ' also works)' : ''),
+      'Temporary password: ' + pw, '',
+      'First sign-in:',
+      '1. Open the sign-in address above in Chrome or Edge.',
+      '2. Enter your user name and the temporary password.',
+      '3. Choose your own password when asked (at least 8 characters, with letters and numbers).', '',
+      'Desktop icon (Windows, optional):',
+      '1. Download ' + icon,
+      '2. Right-click the downloaded zip and choose Extract All.',
+      '3. Double-click "Add QualityCore to desktop" in the extracted folder. If Windows shows "Windows protected your PC", click More info, then Run anyway.',
+      '4. Use the new QualityCore icon on your desktop to open the site.', '',
+      'Good to know:',
+      '- After 5 wrong passwords the account locks for 15 minutes. If that happens, or you forget your password, reply to this e-mail and I will reset it.',
+      '- Please do not share your password. Each person signs in with their own account and every change is recorded under their name.', '',
+      'Questions? Reply to this e-mail or write to DDruer@tkotrss.com.', '',
+      'Thanks,', me
+    ].join('\n');
+    const q = 'to=' + encodeURIComponent(u.email || '') + '&subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    const web = 'https://outlook.office.com/mail/deeplink/compose?' + q;
+    const app = 'mailto:' + encodeURIComponent(u.email || '') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    const note = u.email ? 'Send ' + esc(u.username) + ' an e-mail with everything they need. It opens in your Outlook, ready to send to <b>' + esc(u.email) + '</b>. Check it, then press Send.'
+                         : '<b>' + esc(u.username) + ' has no e-mail address on file.</b> The message opens without a recipient: type their address before sending, or add it with Edit.';
+    QC.modal('E-mail sign-in details to ' + u.username,
+      '<p class="small">' + note + '</p><div class="field"><label>Message</label><textarea id="we_tx" rows="14" readonly style="width:100%;font-family:inherit">' + esc(body) + '</textarea></div>',
+      [{ label: 'Skip', value: null },
+       { label: 'Copy text', onClick: async m => { try { await navigator.clipboard.writeText(subject + '\n\n' + body); QC.toast('Message copied.', 'ok'); } catch (e) { $('#we_tx', m).select(); document.execCommand('copy'); QC.toast('Message copied.', 'ok'); } return false; } },
+       { label: 'Open in Outlook desktop', onClick: () => { location.href = app; return false; } },
+       { label: 'Open in Outlook (web)', cls: 'primary', onClick: () => { window.open(web, '_blank', 'noopener'); } }],
+      { wide: true, sticky: true });
   }
   function tempPw() {
     const w = ['Gauge', 'Weld', 'Laser', 'Press', 'Coat', 'Steel', 'Datum', 'Flange', 'Bracket', 'Torque'];
