@@ -2207,6 +2207,7 @@ for n in os.listdir('/data'):
   QC.route = async function () {
     if (!QC.me) return;
     QC.clearTimers();
+    const seq = QC._routeSeq = (QC._routeSeq || 0) + 1;
     const path = (location.hash || '#/').slice(1) || '/';
     QC.setActive(path);
     const main = $('#main');
@@ -2214,7 +2215,11 @@ for n in os.listdir('/data'):
       const m = path.match(re);
       if (m) {
         try { main.scrollTop = 0; await fn(main, ...m.slice(1)); }
-        catch (e) { main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="err">${esc(e.message)}</p></div>`; }
+        catch (e) {
+          // a page that was still loading when the person moved on must not overwrite the page they moved to
+          if (seq !== QC._routeSeq) return;
+          main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="err">${esc(e.message)}</p></div>`;
+        }
         return;
       }
     }
