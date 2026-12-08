@@ -34,7 +34,15 @@ async function query(sql, args = []) {
   return out.rows.map(row => Object.fromEntries(row.map((c, i) => [cols[i], val(c)])));
 }
 
-const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+const MOVE_ORIGIN = 'https://ddruer.github.io'; // the browser edition, for the one-time data move only
+const json = (status, obj, cors) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+  ...(cors ? { 'Access-Control-Allow-Origin': MOVE_ORIGIN, Vary: 'Origin' } : {}) } });
+
+export async function OPTIONS(req) {
+  if (req.headers.get('origin') !== MOVE_ORIGIN) return new Response(null, { status: 405 });
+  return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': MOVE_ORIGIN, 'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Import-Token', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
+}
 const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && timingSafeEqual(x, y); };
 
 function cookie(req, name) {
@@ -90,7 +98,7 @@ export async function POST(req) {
     operation: 'put', pathname, access: 'private', maximumSizeInBytes: MAX_BYTES,
     addRandomSuffix: false, allowOverwrite: false, validUntil: Date.now() + 30 * 60 * 1000
   });
-  return json(200, { url: presignedUrl, pathname });
+  return json(200, { url: presignedUrl, pathname }, importing && req.headers.get('origin') === MOVE_ORIGIN);
 }
 
 export async function GET(req) {

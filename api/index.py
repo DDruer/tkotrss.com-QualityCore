@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qc_cloud  # noqa: E402
 
 _ERR = None
+MOVE_ORIGIN = 'https://ddruer.github.io'
 try:
     S = qc_cloud.setup()
     Base = S.Handler
@@ -98,6 +99,7 @@ class handler(Base):
     def _json(self, status, obj):
         body = json.dumps(obj).encode('utf-8')
         self.send_response(status)
+        self._cors()
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -137,7 +139,23 @@ class handler(Base):
         self._go('DELETE')
 
     def do_OPTIONS(self):
+        # preflight for the one-time data move from the browser edition (GitHub Pages)
+        self.path = _fix_path(self.path)
+        if self.path.split('?')[0].rstrip('/') == '/api/cloud/import' and self.headers.get('Origin') == MOVE_ORIGIN:
+            self.send_response(204)
+            self._cors()
+            self.send_header('Access-Control-Allow-Methods', 'POST')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Import-Token')
+            self.send_header('Access-Control-Max-Age', '600')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         self._json(405, {'error': 'Method not allowed'})
+
+    def _cors(self):
+        if self.headers.get('Origin') == MOVE_ORIGIN and self.path.split('?')[0].rstrip('/') == '/api/cloud/import':
+            self.send_header('Access-Control-Allow-Origin', MOVE_ORIGIN)
+            self.send_header('Vary', 'Origin')
 
     def log_message(self, *a):
         pass
