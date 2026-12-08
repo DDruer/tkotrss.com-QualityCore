@@ -3,6 +3,7 @@
 // permission for the record's module, then hands out a short-lived signed link to upload or open ONE file.
 //   POST /api/blob?op=put   {module, record_id, filename, size}  -> {url, pathname}
 //   GET  /api/blob?op=get&id=<file id>                          -> redirect to the file (5 minutes)
+//   GET  /api/blob?op=raw&id=<file id>                          -> the file itself, same origin (Shop CAD)
 import { issueSignedToken, presignUrl } from '@vercel/blob';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 
@@ -103,7 +104,8 @@ export async function POST(req) {
 
 export async function GET(req) {
   const url = new URL(req.url);
-  if (url.searchParams.get('op') !== 'get') return json(404, { error: 'Not found' });
+  const op = url.searchParams.get('op');
+  if (op !== 'get' && op !== 'raw') return json(404, { error: 'Not found' });
   const u = await signedInUser(req);
   if (!u) return json(401, { error: 'Please sign in to QualityCore, then open the file again.' });
   const id = parseInt(url.searchParams.get('id') || '', 10);
@@ -112,5 +114,11 @@ export async function GET(req) {
   if (level(u, f.module) < 1) return json(403, { error: 'Your role does not allow opening this file.' });
   const t = await token(['get']);
   const { presignedUrl } = await presignUrl(t, { operation: 'get', pathname: f.path.slice(5), access: 'private', validUntil: Date.now() + 5 * 60 * 1000 });
+  if (op === 'raw') {
+    // same-origin copy of the file, for pages that read it in the browser (Shop CAD reads master PDFs)
+    const r = await fetch(presignedUrl);
+    if (!r.ok) return json(502, { error: 'Could not read the file from storage (' + r.status + ').' });
+    return new Response(r.body, { status: 200, headers: { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': 'private, max-age=300' } });
+  }
   return new Response(null, { status: 302, headers: { Location: presignedUrl, 'Cache-Control': 'no-store' } });
 }

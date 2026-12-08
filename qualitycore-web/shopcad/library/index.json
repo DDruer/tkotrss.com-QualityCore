@@ -1,0 +1,17 @@
+[
+ {
+  "file": "wces0027867-aa-op10-flat.json",
+  "id": "wces0027867-aa-op10-flat",
+  "name": "WCES0027867 AA · OP 10 Flat pattern 1:1 (laser)"
+ },
+ {
+  "file": "wces0027867-aa-op10.json",
+  "id": "wces0027867-aa-op10",
+  "name": "WCES0027867 AA · OP 10 Blank & Hole Cut"
+ },
+ {
+  "file": "wces0027867-aa-op30.json",
+  "id": "wces0027867-aa-op30",
+  "name": "WCES0027867 AA · OP 30 CNC / Fab / Drill / Assy / Weld"
+ }
+]
