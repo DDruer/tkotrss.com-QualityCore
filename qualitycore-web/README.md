@@ -1,5 +1,8 @@
 # QualityCore
 
+**QualityCore now runs as one shared copy for the whole team at https://qualitycore-delta.vercel.app/ .**
+The GitHub Pages address forwards there. See "Shared cloud copy" in the main README.
+
 QualityCore (APQP, PPAP, quality, statistics and EHS), developed by TKOT RSS.
 
 This folder is the whole website. It is one page, `index.html`. It runs the QualityCore engine
