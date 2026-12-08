@@ -57,12 +57,17 @@ const upload = `<script>/* QualityCore cloud edition - attachments */
 </script>
 `;
 html = html.replace('</body>', upload + '</body>');
+// sign-in page: offer the desktop icon
+const forgot = 'Forgot your password? Ask your QualityCore administrator to reset it.</p></form>';
+if (!html.includes(forgot)) throw new Error('cloud build: sign-in footer not found');
+html = html.replace(forgot, 'Forgot your password? Ask your QualityCore administrator to reset it.</p>' +
+  '<p class="tiny muted" style="margin-top:6px"><a href="QualityCore-Desktop-Icon.zip" download>Put a QualityCore icon on this computer\'s desktop (Windows)</a></p></form>');
 // wording that only applies to the browser edition
 html = html.split('everything stays in this browser').join('one shared QualityCore for your team');
 
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'index.html'), html);
 for (const f of readdirSync(src)) {
-  if (/\.(png|ico|webmanifest)$/.test(f)) copyFileSync(join(src, f), join(out, f));
+  if (/\.(png|ico|webmanifest|zip)$/.test(f)) copyFileSync(join(src, f), join(out, f));
 }
 console.log('QualityCore cloud site built: ' + Math.round(html.length / 1024) + ' KB');
