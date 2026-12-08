@@ -2,7 +2,7 @@
 // The page is the same QualityCore screens, minus the in-browser engine: /api/ requests go to the
 // shared server (api/index.py) instead of a private copy inside each browser.
 // Run: node cloud/build.mjs   (Vercel runs it on every deploy)
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,4 +70,6 @@ writeFileSync(join(out, 'index.html'), html);
 for (const f of readdirSync(src)) {
   if (/\.(png|ico|webmanifest|zip)$/.test(f)) copyFileSync(join(src, f), join(out, f));
 }
+// Shop CAD 2D (drawing editor, library drawings, PIS template) is served as its own page inside QualityCore
+cpSync(join(src, 'shopcad'), join(out, 'shopcad'), { recursive: true });
 console.log('QualityCore cloud site built: ' + Math.round(html.length / 1024) + ' KB');
