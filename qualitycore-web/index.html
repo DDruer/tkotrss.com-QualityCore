@@ -568,18 +568,32 @@ a.dc-no{font-weight:700;color:#0067b8;text-decoration:underline;white-space:nowr
           <input id="qcw-p" type="password" autocomplete="current-password" placeholder="Password">
           <button class="primary" type="submit">Sign in</button>
         </form>
-        ${accounts.length === 1 && accounts[0].id === 'u-ddruer' && accounts[0].mustChange ? '<p class="small" style="margin-top:10px"><a href="#" id="qcw-new">First time using QualityCore on this computer? Create your own sign-in</a></p>' : ''}
-        <div id="qcw-msg" class="small"></div>
+        <div id="qcw-msg" class="err" role="alert" style="margin-top:10px;font-weight:600"></div>
+        ${accounts.length === 1 && accounts[0].id === 'u-ddruer' && accounts[0].mustChange ? '<p class="small" style="margin-top:10px"><a href="#" id="qcw-new">First time using QualityCore on this computer? Set up QualityCore here</a> (then use “Add a company from a data file” with the company data file your administrator sends you).</p>' : ''}
         <p class="small qcw-foot">QualityCore · developed by TKOT RSS · everything stays in this browser</p>
       </div>`;
       const nw = document.getElementById('qcw-new');
       if (nw) nw.onclick = e => { e.preventDefault(); writeAccounts([]); signIn(true).then(resolve); };
       document.getElementById('qcw-si').onsubmit = async e => {
         e.preventDefault();
+        const msg = document.getElementById('qcw-msg'), btn = e.target.querySelector('button[type=submit]');
         const u = document.getElementById('qcw-u').value, p = document.getElementById('qcw-p').value;
-        const a = await checkLogin(u, p);
-        if (!a) { document.getElementById('qcw-msg').textContent = 'User name or password is not right.'; return; }
-        remember(a);
+        msg.textContent = '';
+        if (!u.trim() || !p) { msg.textContent = 'Enter your email or user name and your password.'; return; }
+        btn.disabled = true; btn.textContent = 'Signing in…';
+        try {
+          const a = await checkLogin(u, p);
+          if (a) { remember(a); return; }
+          const known = readAccounts().some(x => x.username.toLowerCase() === u.trim().toLowerCase());
+          msg.textContent = known ? 'The password is not right. Check Caps Lock and try again.'
+            : 'There is no sign-in for "' + u.trim() + '" on this computer. QualityCore keeps sign-ins and company data inside each computer\'s browser, ' +
+              'so a user added on another computer cannot sign in here yet. ' +
+              (nw ? 'Click "Set up QualityCore here" below, add the company data file (.zip) your administrator sends you, then sign in with the user name and temporary password you were given.'
+                  : 'Ask your QualityCore administrator to add a sign-in for you on this computer.');
+        } catch (x) {
+          msg.textContent = 'Sign-in failed: ' + ((x && x.message) || x) + '. Reload the page and try again.';
+        }
+        btn.disabled = false; btn.textContent = 'Sign in';
       };
     });
   }
@@ -1438,7 +1452,7 @@ for n in os.listdir('/data'):
     if (raw && r.ok) return r;
     let data = null;
     try { data = await r.json(); } catch (e) { data = { error: 'Unexpected response (' + r.status + ')' }; }
-    if (r.status === 401 && path !== 'login') { QC.me = null; QC.showLogin(); throw new Error(data.error || 'Please sign in.'); }
+    if (r.status === 401 && path !== 'login') { QC.me = null; if (!QC._loggingIn) QC.showLogin(); throw new Error(data.error || 'Please sign in.'); }
     if (!r.ok) { const e = new Error(data.error || ('Error ' + r.status)); e.status = r.status; throw e; }
     return data;
   };
@@ -2301,7 +2315,7 @@ for n in os.listdir('/data'):
   };
 
   /* ------------------------------------------------------------ login / setup */
-  QC.showLogin = async function () {
+  QC.showLogin = async function (msg) {
     QC.clearTimers();
     let st = { needs_setup: false, company: '' };
     try { st = await (await fetch('/api/status')).json(); } catch (e) { }
@@ -2336,19 +2350,35 @@ for n in os.listdir('/data'):
       <div class="muted" style="margin:-8px 0 16px">${esc(st.company || '')} · APQP · Quality · Statistics · EHS</div>
       <div class="field"><label>Email or user name</label><input id="l_un" type="text" autocomplete="username" autofocus></div>
       <div class="field"><label>Password</label><input id="l_pw" type="password" autocomplete="current-password"></div>
-      <div class="err" id="l_err"></div>
-      <button class="primary" style="width:100%;justify-content:center">Sign in</button>
+      <div class="err" id="l_err" role="alert" style="font-weight:600"></div>
+      <button class="primary" type="submit" style="width:100%;justify-content:center">Sign in</button>
       <p class="tiny muted" style="margin-top:14px">Forgot your password? Ask your QualityCore administrator to reset it.</p></form></div>`;
     $('#lf').onsubmit = async e => {
       e.preventDefault();
-      try { await QC.login($('#l_un').value, $('#l_pw').value); } catch (x) { $('#l_err').textContent = x.message; }
+      const btn = $('#lf button[type=submit]'), err = $('#l_err');
+      const un = $('#l_un').value, pw = $('#l_pw').value;
+      err.textContent = '';
+      if (!un.trim() || !pw) { err.textContent = 'Enter your email or user name and your password.'; return; }
+      btn.disabled = true; btn.textContent = 'Signing in…';
+      try { await QC.login(un, pw); }
+      catch (x) {
+        const el = $('#l_err');
+        if (el) el.textContent = (x && x.message) || 'Sign-in failed. Reload the page and try again.';
+        else QC.showLogin((x && x.message) || 'Sign-in failed. Reload the page and try again.');
+      }
+      const b2 = $('#lf button[type=submit]'); if (b2) { b2.disabled = false; b2.textContent = 'Sign in'; }
     };
+    if (msg) $('#l_err').textContent = msg;
   };
   QC.login = async function (un, pw) {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: un, password: pw }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error);
-    await QC.start();
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: (un || '').trim(), password: pw }) });
+    let j = {};
+    try { j = await r.json(); } catch (e) { }
+    if (!r.ok) throw new Error(j.error || ('Sign-in failed (error ' + r.status + '). Reload the page and try again.'));
+    QC._loggingIn = true;
+    try { await QC.start(); }
+    catch (e) { throw new Error('You were signed in, but QualityCore could not open: ' + ((e && e.message) || e) + ' Reload the page and try again.'); }
+    finally { QC._loggingIn = false; }
   };
   QC.start = async function () {
     QC.me = await QC.api('GET', 'me');
