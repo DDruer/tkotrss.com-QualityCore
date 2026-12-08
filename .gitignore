@@ -1,3 +1,4 @@
 cloud-dist/
 __pycache__/
 .vercel
+node_modules/

@@ -1,6 +1,8 @@
 """QualityCore cloud edition - Vercel Function. Every /api/ request of the website comes here and is answered by
 the same QualityCore server code that runs in the browser edition, against one shared database."""
 import hmac
+import mimetypes
+import re
 import json
 import os
 import sys
@@ -46,7 +48,52 @@ class handler(Base):
             S.db()  # make sure the per-thread connection exists
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
+        try:
+            if self._blob_files(method):
+                return
+        except S.ApiError as e:
+            return self.send(e.status, {'error': e.msg})
         return self.route(method)
+
+    def _blob_files(self, method):
+        """Attachments live in Vercel Blob (api/blob.mjs hands out signed links). Here: record an uploaded file,
+        and send 'open file' clicks to the signed link."""
+        p = urllib.parse.urlsplit(self.path).path.rstrip('/')
+        m = re.match(r'^/api/files/(\d+)$', p)
+        if method == 'GET' and m:
+            f = S.db().execute('SELECT path FROM files WHERE id=?', (int(m.group(1)),)).fetchone()
+            if f and str(f['path'] or '').startswith('blob:'):
+                self.send_response(302)
+                self.send_header('Location', '/api/blob?op=get&id=%s' % m.group(1))
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return True
+            return False
+        if method == 'POST' and p == '/api/files':
+            self.origin_ok()
+            sess = self.session()
+            self.csrf_ok(sess)
+            if sess['user']['must_change']:
+                raise S.ApiError(403, 'You must change your password first.')
+            b = self.body()
+            if not b.get('blob_path'):
+                raise S.ApiError(400, 'Attachments are uploaded to cloud storage - reload the page and try again.')
+            mod = b.get('module')
+            self.need(sess, mod, 2)
+            bp = str(b['blob_path'])
+            if not re.match(r'^files/[0-9a-f]{24}/[A-Za-z0-9._ -]{1,120}$', bp):
+                raise S.ApiError(400, 'Bad file reference.')
+            fn = bp.split('/', 2)[2]
+            uname = sess['user']['username']
+            c = S.db()
+            cur = c.execute('INSERT INTO files(module, record_id, filename, mime, size, path, uploaded_by, uploaded_at) VALUES(?,?,?,?,?,?,?,?)',
+                            (mod, int(b.get('record_id')), fn, mimetypes.guess_type(fn)[0] or 'application/octet-stream',
+                             int(b.get('size') or 0), 'blob:' + bp, uname, S.now()))
+            S.write_audit(uname, 'attach', mod, int(b.get('record_id')), None, {'file': fn}, self.ip())
+            self.send(200, {'id': cur.lastrowid})
+            return True
+        return False
 
     def _json(self, status, obj):
         body = json.dumps(obj).encode('utf-8')

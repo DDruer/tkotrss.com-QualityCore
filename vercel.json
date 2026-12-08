@@ -1,7 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "",
   "buildCommand": "node cloud/build.mjs",
   "outputDirectory": "cloud-dist",
   "functions": {

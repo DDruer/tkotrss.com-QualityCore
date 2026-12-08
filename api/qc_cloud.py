@@ -493,13 +493,18 @@ def import_step(S, payload):
     blob = b''.join(r[0] for r in parts)
     if int(payload.get('size', len(blob))) != len(blob):
         raise ValueError('The data file arrived incomplete (%d of %s bytes). Try again.' % (len(blob), payload.get('size')))
-    z = zipfile.ZipFile(io.BytesIO(blob))
-    dbname = next((n for n in z.namelist() if n.endswith('.db')), None)
-    if not dbname:
-        raise ValueError('The data file holds no QualityCore database.')
+    z = None
+    if blob[:4] == b'PK\x03\x04':
+        z = zipfile.ZipFile(io.BytesIO(blob))
+        dbname = next((n for n in z.namelist() if n.endswith('.db')), None)
+        if not dbname:
+            raise ValueError('The data file holds no QualityCore database.')
+        blob = z.read(dbname)
+    if not blob.startswith(b'SQLite format 3'):
+        raise ValueError('This is not a QualityCore database.')
     tmp = '/tmp/qc_import.db'
     with builtins.open(tmp, 'wb') as fh:
-        fh.write(z.read(dbname))
+        fh.write(blob)
     src = sqlite3.connect(tmp)
     counts = {}
     for name, sql in src.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
@@ -524,12 +529,19 @@ def import_step(S, payload):
         counts[name] = len(rows)
     src.close()
     nfiles = 0
-    for n in z.namelist():
-        if n.startswith('files/') and not n.endswith('/') and '..' not in n:
+    paths = payload.get('paths') or {}
+    stmts = [('UPDATE files SET path=? WHERE id=?', ('blob:' + str(v), int(k))) for k, v in paths.items()
+             if re.match(r'^files/[0-9a-f]{24}/[A-Za-z0-9._ -]{1,120}$', str(v))]
+    for k in range(0, len(stmts), 150):
+        c.batch(stmts[k:k + 150])
+    nfiles += len(stmts)
+    for n in (z.namelist() if z else []):
+        if n.startswith('files/') and not n.endswith('/') and '..' not in n and len(paths) == 0:
             d = z.read(n)
             c.execute('INSERT OR REPLACE INTO cloud_files(name, data, size, updated) VALUES(?,?,?,datetime(\'now\'))', (n, d, len(d)))
             nfiles += 1
     c.execute("DELETE FROM cloud_files WHERE name LIKE 'import/%'")
     c.execute('DELETE FROM sessions')
     S.init_db()
-    return {'ok': True, 'users': counts.get('users', 0), 'tables': len(counts), 'files': nfiles}
+    missing = c.execute("SELECT COUNT(*) FROM files WHERE path NOT LIKE 'blob:%'").fetchone()[0]
+    return {'ok': True, 'users': counts.get('users', 0), 'tables': len(counts), 'files': nfiles, 'files_not_moved': missing}

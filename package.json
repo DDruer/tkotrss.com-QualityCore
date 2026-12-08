@@ -1,0 +1,9 @@
+{
+  "name": "qualitycore-cloud",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@vercel/blob": "latest"
+  }
+}

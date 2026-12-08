@@ -34,6 +34,29 @@ window.QC_CLOUD = true;
 </script>
 `;
 html = html.replace('<div id="app">', stub + '<div id="app">');
+
+// attachments: straight from the browser to private cloud storage (any size up to 30 MB), then recorded
+const upOld = /const b64 = await new Promise\(res => \{ const r = new FileReader\(\); r\.onload = \(\) => res\(String\(r\.result\)\.split\(','\)\[1\]\); r\.readAsDataURL\(file\); \}\);\s*try \{ await QC\.api\('POST', 'files', \{ module: mod, record_id: id, filename: file\.name, data_b64: b64 \}\); \} catch \(e\) \{ QC\.toast\(e\.message, 'err'\); \}/;
+if (!upOld.test(html)) throw new Error('cloud build: attachment upload code not found');
+html = html.replace(upOld, "try { await QC.cloudUpload(mod, id, file); } catch (e) { QC.toast(file.name + ': ' + e.message, 'err'); }");
+const upload = `<script>/* QualityCore cloud edition - attachments */
+(function () {
+  const QC = window.QC;
+  QC.cloudUpload = async function (mod, id, file) {
+    QC.toast('Uploading ' + file.name + '…');
+    const q = await fetch('/api/blob?op=put', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF': (QC.me && QC.me.csrf) || '' },
+      body: JSON.stringify({ module: mod, record_id: id, filename: file.name, size: file.size }) });
+    let s = {}; try { s = await q.json(); } catch (e) { }
+    if (!q.ok) throw new Error(s.error || ('upload refused (' + q.status + ')'));
+    const r = await fetch(s.url, { method: 'PUT', body: file });
+    if (!r.ok) throw new Error('upload failed (' + r.status + ')');
+    await QC.api('POST', 'files', { module: mod, record_id: id, filename: file.name, size: file.size, blob_path: s.pathname });
+  };
+})();
+</script>
+`;
+html = html.replace('</body>', upload + '</body>');
 // wording that only applies to the browser edition
 html = html.split('everything stays in this browser').join('one shared QualityCore for your team');
 
