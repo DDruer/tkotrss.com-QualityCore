@@ -4,7 +4,7 @@
 //   POST /api/blob?op=put   {module, record_id, filename, size}  -> {url, pathname}
 //   GET  /api/blob?op=get&id=<file id>                          -> redirect to the file (5 minutes)
 //   GET  /api/blob?op=raw&id=<file id>                          -> the file itself, same origin (Shop CAD)
-import { issueSignedToken, presignUrl } from '@vercel/blob';
+import { issueSignedToken, presignUrl, get as blobGet } from '@vercel/blob';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -102,18 +102,53 @@ export async function POST(req) {
   return json(200, { url: presignedUrl, pathname }, importing && req.headers.get('origin') === MOVE_ORIGIN);
 }
 
+// a readable page instead of a bare "Internal Server Error" (file links open in a new tab)
+const errPage = (status, msg) => new Response('<!doctype html><meta charset="utf-8"><title>QualityCore - file</title>' +
+  '<body style="font:15px system-ui,sans-serif;margin:40px;color:#333"><h3>The file could not be opened</h3><p>' +
+  String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) +
+  '</p><p><a href="/">Back to QualityCore</a></p></body>', { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+const VIEWABLE = /\.(pdf|png|jpe?g|gif|webp|svg|txt)$/i;
+
+// stream the file through this function, with its real name (used when a signed link cannot be made)
+async function streamFile(f) {
+  const r = await blobGet(f.path.slice(5), { access: 'private' });
+  if (!r || r.statusCode !== 200 || !r.stream) return errPage(404, 'The file "' + f.filename + '" is listed, but it is not in cloud storage. Remove it and attach it again.');
+  const name = String(f.filename || 'file').replace(/[^A-Za-z0-9._ -]+/g, '_');
+  return new Response(r.stream, { status: 200, headers: {
+    'Content-Type': r.blob.contentType || 'application/octet-stream',
+    'Content-Disposition': (VIEWABLE.test(name) ? 'inline' : 'attachment') + '; filename="' + name + '"',
+    'Cache-Control': 'private, no-store' } });
+}
+
 export async function GET(req) {
+  try {
+    return await getFile(req);
+  } catch (e) {
+    console.error('blob GET failed', e);
+    return errPage(500, 'Cloud storage error: ' + ((e && e.message) || e) + '. Try again in a minute; if it keeps happening, tell your QualityCore administrator.');
+  }
+}
+
+async function getFile(req) {
   const url = new URL(req.url);
   const op = url.searchParams.get('op');
   if (op !== 'get' && op !== 'raw') return json(404, { error: 'Not found' });
   const u = await signedInUser(req);
-  if (!u) return json(401, { error: 'Please sign in to QualityCore, then open the file again.' });
+  if (!u) return errPage(401, 'Please sign in to QualityCore, then open the file again.');
   const id = parseInt(url.searchParams.get('id') || '', 10);
   const f = (await query('SELECT module, path, filename FROM files WHERE id=?', [id]))[0];
-  if (!f || !String(f.path || '').startsWith('blob:')) return json(404, { error: 'File not found.' });
-  if (level(u, f.module) < 1) return json(403, { error: 'Your role does not allow opening this file.' });
-  const t = await token(['get']);
-  const { presignedUrl } = await presignUrl(t, { operation: 'get', pathname: f.path.slice(5), access: 'private', validUntil: Date.now() + 5 * 60 * 1000 });
+  if (!f || !String(f.path || '').startsWith('blob:')) return errPage(404, 'File not found.');
+  if (level(u, f.module) < 1) return errPage(403, 'Your role does not allow opening this file.');
+  let presignedUrl;
+  try {
+    const t = await token(['get']);
+    ({ presignedUrl } = await presignUrl(t, { operation: 'get', pathname: f.path.slice(5), access: 'private', validUntil: Date.now() + 5 * 60 * 1000 }));
+  } catch (e) {
+    console.error('presign failed, streaming instead', e);
+    cached = null;
+    return streamFile(f);
+  }
   if (op === 'raw') {
     // same-origin copy of the file, for pages that read it in the browser (Shop CAD reads master PDFs)
     const r = await fetch(presignedUrl);

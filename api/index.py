@@ -54,6 +54,9 @@ class handler(Base):
                 return
         except S.ApiError as e:
             return self.send(e.status, {'error': e.msg})
+        except Exception as e:  # never a bare "Internal Server Error"
+            traceback.print_exc()
+            return self._json(500, {'error': 'Server error: %s: %s' % (type(e).__name__, e)})
         return self.route(method)
 
     def _blob_files(self, method):
