@@ -72,7 +72,10 @@ let cached = null; // signed tokens are reused until close to expiry
 async function token(ops) {
   const key = ops.join(',');
   if (cached && cached.key === key && cached.validUntil - Date.now() > 5 * 60 * 1000) return cached.t;
-  const t = await issueSignedToken({ pathname: '*', operations: ops, maximumSizeInBytes: MAX_BYTES, validUntil: Date.now() + 60 * 60 * 1000 });
+  // the upload size limit is only allowed on upload tokens; Vercel Blob refuses it on read-only ones
+  const opts = { pathname: '*', operations: ops, validUntil: Date.now() + 60 * 60 * 1000 };
+  if (ops.includes('put')) opts.maximumSizeInBytes = MAX_BYTES;
+  const t = await issueSignedToken(opts);
   cached = { key, t, validUntil: t.validUntil };
   return t;
 }
