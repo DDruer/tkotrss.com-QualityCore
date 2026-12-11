@@ -11,6 +11,30 @@
   },
   "rewrites": [
     {
+      "source": "/mcp",
+      "destination": "/api/index?__p=mcp"
+    },
+    {
+      "source": "/oauth/:path*",
+      "destination": "/api/index?__p=oauth/:path*"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/index?__p=oauth/meta/resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "/api/index?__p=oauth/meta/resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/index?__p=oauth/meta/as"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/:path*",
+      "destination": "/api/index?__p=oauth/meta/as"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/index?__p=:path*"
     }

@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qc_cloud  # noqa: E402
+import qc_mcp  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -50,6 +51,8 @@ class handler(Base):
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
         try:
+            if qc_mcp.handle(S, self, method):  # the Claude connector: /mcp, /oauth/..., /.well-known/oauth-...
+                return
             if self._blob_files(method):
                 return
         except S.ApiError as e:
@@ -144,6 +147,9 @@ class handler(Base):
     def do_OPTIONS(self):
         # preflight for the one-time data move from the browser edition (GitHub Pages)
         self.path = _fix_path(self.path)
+        if qc_mcp._route(self.path.split('?')[0].rstrip('/')).startswith('/api/oauth/') and not _ERR:
+            qc_mcp.handle(S, self, 'OPTIONS')
+            return
         if self.path.split('?')[0].rstrip('/') == '/api/cloud/import' and self.headers.get('Origin') == MOVE_ORIGIN:
             self.send_response(204)
             self._cors()
