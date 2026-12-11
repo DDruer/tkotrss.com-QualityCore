@@ -154,9 +154,22 @@ def _oauth_error(h, status, err, desc=''):
     return _out(h, status, {'error': err, 'error_description': desc} if desc else {'error': err})
 
 
+def _route(path):
+    """Vercel hands the function either the public address (/mcp) or the rewritten one (/api/mcp): accept both."""
+    if path == '/mcp':
+        return '/api/mcp'
+    if path.startswith('/oauth/'):
+        return '/api' + path
+    if path.startswith('/.well-known/oauth-protected-resource'):
+        return '/api/oauth/meta/resource'
+    if path.startswith('/.well-known/oauth-authorization-server'):
+        return '/api/oauth/meta/as'
+    return path
+
+
 def handle(S, h, method):
     """Entry point from api/index.py. Returns True when the request was one of the connector's addresses."""
-    path = urllib.parse.urlsplit(h.path).path.rstrip('/')
+    path = _route(urllib.parse.urlsplit(h.path).path.rstrip('/'))
     if path == '/api/mcp':
         ensure_tables(S)
         _mcp(S, h, method)

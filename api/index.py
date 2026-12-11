@@ -147,7 +147,7 @@ class handler(Base):
     def do_OPTIONS(self):
         # preflight for the one-time data move from the browser edition (GitHub Pages)
         self.path = _fix_path(self.path)
-        if self.path.split('?')[0].startswith('/api/oauth/') and not _ERR:
+        if qc_mcp._route(self.path.split('?')[0].rstrip('/')).startswith('/api/oauth/') and not _ERR:
             qc_mcp.handle(S, self, 'OPTIONS')
             return
         if self.path.split('?')[0].rstrip('/') == '/api/cloud/import' and self.headers.get('Origin') == MOVE_ORIGIN:

@@ -51,8 +51,11 @@ HOST = 'localhost:%d' % PORT
 BASE = 'http://' + HOST
 
 
+REWRITTEN = False   # Vercel may pass the function the public path or the rewritten one: the test runs both ways
+
+
 def req(method, path, body=None, headers=None, form=False):
-    """`path` is the public address; it is sent the way vercel.json rewrites it."""
+    """`path` is the public address; with REWRITTEN it is sent the way vercel.json rewrites it."""
     route = {'/mcp': 'mcp', '/.well-known/oauth-protected-resource/mcp': 'oauth/meta/resource',
              '/.well-known/oauth-authorization-server': 'oauth/meta/as'}
     p, _, q = path.partition('?')
@@ -61,6 +64,8 @@ def req(method, path, body=None, headers=None, form=False):
     elif p.startswith('/oauth/'):
         dest = p[1:]
     else:
+        dest = None
+    if not REWRITTEN:
         dest = None
     url = ('/api/index?' + urllib.parse.urlencode({'__p': dest}) + ('&' + q if q else '')) if dest else path
     h = {'Host': HOST}
@@ -130,7 +135,13 @@ def tool(tok, name, args=None):
 
 
 # ---------------------------------------------------------------- discovery and refusals
-st, _, j, _ = req('GET', '/.well-known/oauth-protected-resource/mcp')
+for REWRITTEN in (True, False):
+    st, _, j, _ = req('GET', '/.well-known/oauth-protected-resource/mcp')
+    check(st == 200 and j['resource'] == BASE + '/mcp', 'protected-resource metadata (%s path)' % ('rewritten' if REWRITTEN else 'public'))
+    st, hd, j, _ = req('POST', '/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {}})
+    check(st == 401, 'MCP answers 401 (%s path)' % ('rewritten' if REWRITTEN else 'public'))
+REWRITTEN = False
+st, _, j, _ = req('GET', '/.well-known/oauth-protected-resource')
 check(st == 200 and j['resource'] == BASE + '/mcp' and j['authorization_servers'] == [BASE], 'protected-resource metadata')
 st, _, j, _ = req('GET', '/.well-known/oauth-authorization-server')
 check(st == 200 and j['token_endpoint'] == BASE + '/oauth/token' and j['code_challenge_methods_supported'] == ['S256'], 'authorization-server metadata')
