@@ -50,6 +50,19 @@ AI assistant's settings (⚙).
   `qualitycore-web/index.html` and the `handoff` service in `qualitycore-web/shopcad/index.html`.
   Test: `python3 cloud/test_handoff.py`.
 
+## Account emails (no mail password or API key)
+When an administrator adds a user, resets a user's password, or changes a user's role or re-activates them
+(Admin > Users), QualityCore queues the email that person should get (table `mail_outbox`). Nothing in QualityCore holds
+a mail password: Claude, signed in through the connector as an administrator, sends the waiting emails from
+ddruer@tkotrss.com with the Outlook connection already signed in to Claude (`list_waiting_emails`, then
+`mark_email_sent`). An hourly scheduled task in Claude does this, so an email goes out within the hour.
+- New-user and reset emails hold a one-time "set your password" link (`/api/mail/set-password`), never a password.
+  A link works once, for 72 hours; a newer email for the same person replaces it; it stops working if the account is
+  deactivated. Once an email is sent its link is removed from the outbox.
+- Deactivating someone, or saving them without a role or access change, sends nothing. A user without an email address
+  gets nothing.
+- Code: `api/qc_mail.py`, hooked in `api/index.py`; tools in `api/qc_mcp.py`. Test: `python3 cloud/test_mail.py`.
+
 ## One-time clean-up of duplicate parts (Dec 2026)
 `api/qc_cleanup.py` removes the 17 empty duplicate part records left by the double import on 5 Dec 2026. It runs
 once, on the first request the production site answers after deploy, never at start-up (the backup can take longer

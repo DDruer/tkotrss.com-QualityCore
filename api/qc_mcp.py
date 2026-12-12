@@ -35,6 +35,7 @@ import time
 import urllib.parse
 
 import qc_handoff
+import qc_mail
 
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 SCOPE = 'qualitycore'
@@ -669,6 +670,18 @@ TOOL_DEFS = [
            'result': {'type': 'object', 'description': 'Structured result, only when the instructions ask for one.',
                       'additionalProperties': True}},
           ['job_id', 'answer'], _RW),
+    # ---- account emails (api/qc_mail.py): QualityCore queues them, Claude sends them from the admin's own mailbox
+    _tool('list_waiting_emails', 'List account emails waiting to be sent',
+          'Administrators only. Emails QualityCore queued for people when an administrator added them, reset their '
+          'password or changed their role. Send each one exactly as given (to, subject, plain-text body) from the '
+          'signed-in administrator\'s own mailbox, e.g. with the Outlook connection, one email per person and nobody '
+          'else copied; then call mark_email_sent for it. The body may hold a one-time "set your password" link: send '
+          'it, but do not repeat it anywhere else.'),
+    _tool('mark_email_sent', 'Mark an account email sent',
+          'Administrators only. After sending an email from list_waiting_emails, record it: sent=true when it went out, '
+          'sent=false with a short note when it could not be sent. Each email is marked once.',
+          {'email_id': {'type': 'integer'}, 'sent': {'type': 'boolean'},
+           'note': {'type': 'string', 'description': 'Optional, e.g. why it failed.'}}, ['email_id', 'sent'], _RW),
     _tool('get_drawing', 'Get a Shop CAD drawing',
           'One QualityCore Shop CAD drawing: name, layers, every entity with its id, and the part and department it '
           'belongs to. Units are millimetres.', {'drawing_id': {'type': 'string'}}, ['drawing_id']),
@@ -881,6 +894,15 @@ def _run(S, sess, h, name, a):
         out = qc_handoff.finish(S, uname, jid, a.get('answer'), res)
         S.write_audit(uname, 'claude job done', 'claude', jid, None, {}, SOURCE)
         return out
+    if name in ('list_waiting_emails', 'mark_email_sent'):
+        if not sess['admin']:
+            raise ToolError('Only a QualityCore administrator can send account emails.')
+        if name == 'list_waiting_emails':
+            return qc_mail.waiting(S)
+        try:
+            return qc_mail.mark(S, uname, _int(a.get('email_id'), 'email_id'), bool(a.get('sent')), str(a.get('note') or ''))
+        except ValueError as e:
+            raise ToolError(str(e))
     if name in ('get_drawing', 'edit_drawing'):
         return _drawing(S, sess, uname, name, a)
     raise ToolError('Unknown tool: %s' % name)
