@@ -30,3 +30,9 @@ QualityCore can be added to a Claude account as a custom connector, so Claude ca
 - Optional environment variables: `QC_PUBLIC_URL` (fixed public address, if the site is reached through another
   domain), `QC_MCP_REFRESH_DAYS` (how long a connection lasts without use, default 30),
   `QC_MCP_REDIRECT_HOSTS` (extra https hosts allowed to receive sign-ins; Claude's are built in).
+
+## One-time clean-up of duplicate parts (Dec 2026)
+`api/qc_cleanup.py` removes the 17 empty duplicate part records left by the double import on 5 Dec 2026, the first
+time the server starts after deploy. It checks each record is still empty and unchanged first, takes a backup
+(Admin > Backups, "before-duplicate-cleanup"), and writes every removed record in full to the audit trail.
+Result: setting `cleanup_duplicate_parts_2026_12`. Test: `python3 cloud/test_cleanup.py`.
