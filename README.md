@@ -71,3 +71,12 @@ still empty and unchanged, takes a backup (Admin > Backups, "before-duplicate-cl
 saved before it removes anything, and writes every removed record in full to the audit trail. The result goes to the
 runtime log ("duplicate part clean-up: ...") and to setting `cleanup_duplicate_parts_2026_12_v3`. A "running" mark
 older than 15 minutes, left by a server that was stopped, is taken over. Test: `python3 cloud/test_cleanup.py`.
+
+## Several companies (cloud copy)
+- The company name at the top left opens the list of companies the signed-in person may open; picking one switches to it.
+  Administrators also get **Add company**, **All companies** (who may open each company, rename), **Users & sign-ins** and **Company settings**.
+- Each company has its own parts, registers, settings, attachment list, Shop CAD drawings and audit trail, in the same Turso database:
+  the first company keeps the plain table names, each added company gets a table prefix (`api/qc_company.py`).
+- Sign-ins and roles are shared. Administrators can open every company; other people only the companies they are given.
+  Someone added under Users is given the company the administrator is working in.
+- The Claude connector works in the company the person last opened.

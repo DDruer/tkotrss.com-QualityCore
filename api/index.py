@@ -16,6 +16,7 @@ import qc_mcp  # noqa: E402
 import qc_handoff  # noqa: E402
 import qc_cleanup  # noqa: E402
 import qc_mail  # noqa: E402
+import qc_company  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -41,6 +42,13 @@ def _fix_path(raw):
 
 class handler(Base):
     def _go(self, method):
+        qc_company.leave()  # every request starts in no company; the person's own is chosen below
+        try:
+            self._go2(method)
+        finally:
+            qc_company.leave()
+
+    def _go2(self, method):
         self.path = _fix_path(self.path)
         if _ERR:
             return self._json(503, {'error': 'QualityCore cannot reach its database yet: ' + _ERR})
@@ -58,6 +66,15 @@ class handler(Base):
         except Exception:  # never stops the request
             traceback.print_exc()
         try:
+            refused = qc_company.enter_request(S, self)  # the company this person is working in
+        except Exception as e:
+            traceback.print_exc()
+            return self._json(503, {'error': 'Could not open your company: %s: %s' % (type(e).__name__, e)})
+        if refused:
+            return self._json(403, {'error': refused})
+        try:
+            if qc_company.handle(S, self, method):  # the company list at the top left: switch, add, who may open
+                return
             if qc_mcp.handle(S, self, method):  # the Claude connector: /mcp, /oauth/..., /.well-known/oauth-...
                 return
             if qc_handoff.handle(S, self, method):  # Claude jobs: work handed to Claude in the person's own account
@@ -72,8 +89,20 @@ class handler(Base):
             traceback.print_exc()
             return self._json(500, {'error': 'Server error: %s: %s' % (type(e).__name__, e)})
         snap = qc_mail.before(S, self, method)  # admin user changes -> account email in the outbox
+        p = self.path.split('?')[0].rstrip('/')
+        new_user = method == 'POST' and p == '/api/admin/users'
+        max_uid = S.db().execute('SELECT COALESCE(MAX(id), 0) FROM users').fetchone()[0] if new_user else 0
         self.route(method)
         qc_mail.after(S, self, snap)
+        try:
+            comp = qc_company.current()
+            if new_user and comp:  # a person added while working in a company may open that company
+                for (uid,) in S.db().execute('SELECT id FROM users WHERE id>?', (max_uid,)).fetchall():
+                    qc_company.grant(S, uid, comp['id'])
+            if method == 'PUT' and p == '/api/admin/settings':
+                qc_company.sync_name(S)
+        except Exception:
+            traceback.print_exc()
 
     def _blob_files(self, method):
         """Attachments live in Vercel Blob (api/blob.mjs hands out signed links). Here: record an uploaded file,

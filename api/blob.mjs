@@ -68,6 +68,21 @@ async function signedInUser(req) {
 }
 const level = (u, mod) => u.admin ? 3 : Number(u.perms[mod] || 0);
 
+// the table prefix of the company this person is working in ('' = the first company; see api/qc_company.py)
+async function companyPrefix(u) {
+  let rows;
+  try {
+    rows = await query('SELECT c.prefix FROM cloud_user_company uc JOIN cloud_companies c ON c.id=uc.company_id WHERE uc.user_id=? ' +
+      'AND (?=1 OR c.id IN (SELECT company_id FROM cloud_company_access WHERE user_id=?))', [u.id, u.admin ? 1 : 0, u.id]);
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) return '';   // before the first company list existed
+    throw e;
+  }
+  if (!rows[0]) return null;
+  const p = String(rows[0].prefix || '');
+  return /^(c[a-z0-9]{6}_)?$/.test(p) ? p : null;
+}
+
 let cached = null; // signed tokens are reused until close to expiry
 async function token(ops) {
   const key = ops.join(',');
@@ -150,7 +165,9 @@ async function getFile(req) {
   const u = await signedInUser(req);
   if (!u) return errPage(401, 'Please sign in to QualityCore, then open the file again.');
   const id = parseInt(url.searchParams.get('id') || '', 10);
-  const f = (await query('SELECT module, path, filename FROM files WHERE id=?', [id]))[0];
+  const pfx = await companyPrefix(u);
+  if (pfx === null) return errPage(403, 'Your sign-in is not assigned to this company. Open the company in QualityCore, then open the file again.');
+  const f = (await query('SELECT module, path, filename FROM ' + pfx + 'files WHERE id=?', [id]))[0];
   if (!f || !String(f.path || '').startsWith('blob:')) return errPage(404, 'File not found.');
   if (level(u, f.module) < 1) return errPage(403, 'Your role does not allow opening this file.');
   let presignedUrl;

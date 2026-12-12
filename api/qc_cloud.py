@@ -19,6 +19,8 @@ import time
 import urllib.error
 import urllib.request
 
+from qc_company import rewrite as _company_sql, use as _use_company  # several companies, one database
+
 # Toronto time for every date the engine writes; a POSIX rule, so it works without a time-zone database
 os.environ['TZ'] = os.environ.get('QC_TZ') or 'EST5EDT,M3.2.0,M11.1.0'
 try:
@@ -203,6 +205,7 @@ class Connection:
         return out
 
     def execute(self, sql, params=()):
+        sql = _company_sql(sql)
         s = sql.strip()
         if re.match(r'(?is)^pragma\s+(journal_mode|busy_timeout|synchronous|foreign_keys)\b', s):
             return Cursor()
@@ -215,6 +218,7 @@ class Connection:
         return Cursor(self._pipeline([{'type': 'execute', 'stmt': stmt}])[0])
 
     def executemany(self, sql, seq):
+        sql = _company_sql(sql)
         reqs = [{'type': 'execute', 'stmt': {'sql': sql, 'args': [_arg(v) for v in p]}} for p in seq]
         n = 0
         for i in range(0, len(reqs), 200):
@@ -225,12 +229,13 @@ class Connection:
         return c
 
     def executescript(self, script):
+        script = _company_sql(script)
         self._pipeline([{'type': 'sequence', 'sql': script}])
         return Cursor()
 
     def batch(self, statements):
         """Run several (sql, params) in one round trip."""
-        reqs = [{'type': 'execute', 'stmt': {'sql': s, 'args': [_arg(v) for v in (p or ())]}} for s, p in statements]
+        reqs = [{'type': 'execute', 'stmt': {'sql': _company_sql(s), 'args': [_arg(v) for v in (p or ())]}} for s, p in statements]
         return [Cursor(r) for r in self._pipeline(reqs)] if reqs else []
 
     def commit(self):
@@ -416,6 +421,7 @@ def setup(html_path=None, conn_factory=None):
         S.open = store.open          # module globals win over builtins for the engine's open()
         S.os = os_proxy(store)
         S.backup_now = lambda tag='auto': cloud_backup(S, store, tag)
+        S.QC_ENGINE_SIG = sig
         c = db()
         c.execute(FILES_DDL)
         have = c.execute("SELECT value FROM settings WHERE key='cloud_engine'").fetchone() if _has_table(c, 'settings') else None
@@ -461,6 +467,11 @@ def snapshot_db(conn):
 
 
 def cloud_backup(S, store, tag='auto'):
+    with _use_company(None):   # a backup holds the whole database: every company
+        return _cloud_backup(S, store, tag)
+
+
+def _cloud_backup(S, store, tag='auto'):
     import datetime as dt
     name = 'qualitycore_%s_%s.db' % (dt.datetime.now().strftime('%Y%m%d_%H%M%S'), tag)
     data = snapshot_db(S.db())

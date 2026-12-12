@@ -4421,4 +4421,197 @@ for n in os.listdir('/data'):
   }]);
 })();
 </script>
+<script>/* Companies: the company name at the top left opens the list of companies this sign-in may open.
+   Administrators also get Add company, All companies, Users & sign-ins and Company settings.
+   Cloud edition: /api/companies (api/qc_company.py). Browser edition: the companies kept in this browser. */
+(function () {
+  'use strict';
+  const QC = window.QC, $ = QC.$, $$ = QC.$$, esc = QC.esc;
+  const cloud = !!window.QC_CLOUD;
+  const web = () => window.QCWEB || null;
+
+  const css = document.createElement('style');
+  css.textContent = `
+.topbar.has-cosw .brand { min-width: 0; }
+.topbar.has-cosw .brand .co { display: none; }
+.cosw { position: relative; flex: none; }
+.cosw > button { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; color: var(--pri-d); font: inherit; font-weight: 600; font-size: .92rem; cursor: pointer; }
+.cosw > button:hover, .cosw.open > button { background: var(--pri-ll); border-color: #cfe0f3; }
+.cosw > button .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cosw > button .ar { color: var(--muted); font-size: .75rem; }
+.cosw .menu { left: 0; right: auto; top: 42px; min-width: 270px; max-width: 360px; max-height: 72vh; overflow: auto; }
+.cosw .menu .lbl { padding: 6px 10px 4px; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cosw .menu button.co-item { display: flex; gap: 8px; align-items: center; }
+.cosw .menu button.co-item .ck { width: 16px; color: var(--pri-d); font-weight: 700; flex: none; }
+.cosw .menu button.co-item.on { font-weight: 650; background: var(--pri-ll); }
+.cosw .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 2px; }
+.cosw .menu .empty { padding: 6px 10px; color: var(--muted); font-size: .88rem; }
+.co-table td { vertical-align: middle; }
+.co-table .who { font-size: .85rem; color: var(--muted); }
+.co-chk { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; max-height: 50vh; overflow: auto; }
+.co-chk label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+@media (max-width: 820px) { .cosw > button { max-width: 140px; padding: 6px 8px; font-size: .85rem; } .cosw .menu { position: fixed; left: 8px; right: 8px; top: 56px; max-width: none; } }
+@media (max-width: 480px) { .cosw > button { max-width: 96px; } }`;
+  document.head.appendChild(css);
+
+  const coName = () => (QC.meta && QC.meta.settings && QC.meta.settings.company_name) || 'Company';
+
+  // the companies this sign-in may open, the one open now, and whether this sign-in may add companies
+  async function load() {
+    if (cloud) return QC.api('GET', 'companies');
+    const w = web();
+    if (!w || !w.listClients) return { current: null, companies: [], admin: false, local: true };
+    const a = w.account || {}, admin = !!a.admin;
+    const all = w.listClients();
+    const mine = admin ? all : all.filter(c => (a.clients || []).includes(c.id));
+    return { current: w.client ? { id: w.client.id, name: w.client.name } : null,
+      companies: mine.map(c => ({ id: c.id, name: c.name, created: c.created })), admin, local: true };
+  }
+
+  function busy(text) {
+    const main = $('#main');
+    if (main) main.innerHTML = `<div class="card"><h2>${esc(text)}</h2><p class="muted">Please wait…</p></div>`;
+  }
+
+  async function switchTo(c) {
+    busy('Opening ' + c.name + '…');
+    if (cloud) await QC.api('POST', 'companies/switch', { id: c.id });
+    else {
+      const w = web();
+      try { localStorage.setItem('qc_client', c.id); } catch (e) { }
+      if (w && w.save) await w.save();
+    }
+    location.hash = '#/';
+    location.reload();
+  }
+  QC.switchCompany = switchTo;
+
+  async function addCompany() {
+    if (!cloud) { const w = web(); if (w && w.switchClient) w.switchClient(); return; }   // the browser edition adds companies on its start page
+    const name = await QC.prompt('Add a company', 'Company name (it gets its own parts, registers, settings, attachments and audit trail)', '');
+    if (name === null) return;
+    if (!name.trim()) { QC.toast('Type the company name.', 'err'); return; }
+    busy('Creating ' + name.trim() + '… this can take up to a minute');
+    try {
+      await QC.api('POST', 'companies', { name: name.trim(), open: true });
+      location.hash = '#/admin/settings';
+      location.reload();
+    } catch (e) { QC.toast(e.message, 'err'); QC.route(); }
+  }
+  QC.addCompany = addCompany;
+
+  function closeMenus() { $$('.cosw').forEach(el => { el.classList.remove('open'); const m = $('.menu', el); if (m) m.hidden = true; }); }
+
+  async function openMenu(box) {
+    const menu = $('.menu', box);
+    if (!menu.hidden) { closeMenus(); return; }
+    closeMenus();
+    box.classList.add('open');
+    menu.hidden = false;
+    menu.innerHTML = '<div class="empty">Loading companies…</div>';
+    let d;
+    try { d = await load(); } catch (e) { menu.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const cur = d.current ? d.current.id : null;
+    const meAdmin = !!(QC.me && QC.me.admin);
+    let h = '<div class="lbl">Your companies</div>';
+    h += d.companies.length ? d.companies.map(c => `<button type="button" class="co-item${c.id === cur ? ' on' : ''}" data-co="${esc(c.id)}">
+      <span class="ck">${c.id === cur ? '✓' : ''}</span><span>${esc(c.name)}</span></button>`).join('')
+      : '<div class="empty">No other companies.</div>';
+    const links = [];
+    if (d.admin) links.push('<button type="button" data-act="add">＋ Add company</button>');
+    if (d.admin || d.companies.length > 1) links.push('<a href="#/companies">🏢 All companies</a>');
+    if (meAdmin) links.push('<a href="#/admin/users">👥 Users &amp; sign-ins</a>', '<a href="#/admin/settings">⚙ Company settings</a>');
+    if (links.length) h += '<hr>' + links.join('');
+    menu.innerHTML = h;
+    $$('[data-co]', menu).forEach(b => b.onclick = e => {
+      e.stopPropagation(); closeMenus();
+      const c = d.companies.find(x => x.id === b.dataset.co);
+      if (c && c.id !== cur) switchTo(c).catch(err => { QC.toast(err.message, 'err'); QC.route(); });
+    });
+    const add = $('[data-act="add"]', menu);
+    if (add) add.onclick = e => { e.stopPropagation(); closeMenus(); addCompany(); };
+    $$('a', menu).forEach(a => a.onclick = () => closeMenus());
+  }
+
+  document.addEventListener('click', closeMenus);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+  const baseLayout = QC.layout;
+  QC.layout = function () {
+    const r = baseLayout.apply(this, arguments);
+    const bar = $('.topbar'), brand = bar && $('.brand', bar);
+    if (brand && !$('.cosw', bar)) {
+      const box = document.createElement('div');
+      box.className = 'cosw';
+      box.innerHTML = `<button type="button" title="Switch company" aria-haspopup="true"><span class="nm">${esc(coName())}</span><span class="ar">▾</span></button><div class="menu" hidden></div>`;
+      brand.after(box);
+      bar.classList.add('has-cosw');
+      $('button', box).onclick = e => { e.stopPropagation(); openMenu(box); };
+      $('.menu', box).onclick = e => e.stopPropagation();
+    }
+    return r;
+  };
+
+  /* ------------------------------------------------------------ All companies page */
+  QC.addRoute(/^\/companies$/, async main => {
+    main.innerHTML = QC.page('Companies', 'Every company has its own parts, registers, settings, attachments and audit trail. Nothing is shared between companies.') + '<div class="card" id="co-list">Loading…</div>';
+    const d = await load();
+    const cur = d.current ? d.current.id : null;
+    const head = $('.pagehead .btnrow', main);
+    if (d.admin && head) {
+      head.innerHTML = '<button class="primary" id="co-add">＋ Add company</button>';
+      $('#co-add').onclick = addCompany;
+    }
+    if (!cloud || !d.admin) {
+      $('#co-list').innerHTML = d.companies.length ? `<table class="simple co-table"><tr><th>Company</th><th>Added</th><th></th></tr>${d.companies.map(c => `<tr>
+        <td><b>${esc(c.name)}</b>${c.id === cur ? ' <span class="b b-ok">open now</span>' : ''}</td><td>${esc(c.created || '')}</td>
+        <td>${c.id === cur ? '' : `<button data-open="${esc(c.id)}">Open</button>`}</td></tr>`).join('')}</table>
+        ${!cloud && d.admin ? '<p class="small muted">Sign-ins and which companies each person may open are managed on the start page (＋ Add company takes you there).</p>' : ''}`
+        : '<p>No companies are assigned to your sign-in yet. Ask your administrator.</p>';
+      $$('[data-open]', main).forEach(b => b.onclick = () => switchTo(d.companies.find(c => c.id === b.dataset.open)));
+      return;
+    }
+    const m = await QC.api('GET', 'companies/manage');
+    const byId = Object.fromEntries(m.users.map(u => [u.id, u]));
+    const admins = m.users.filter(u => u.admin && u.active);
+    const who = c => {
+      const ppl = c.users.map(id => byId[id]).filter(u => u && !u.admin && u.active);
+      return ppl.length ? ppl.map(u => esc(u.full_name || u.username)).join(', ') : '<i>only administrators</i>';
+    };
+    $('#co-list').innerHTML = `<table class="simple co-table"><tr><th>Company</th><th>People who can open it</th><th>Added</th><th></th></tr>${m.companies.map(c => `<tr>
+      <td><b>${esc(c.name)}</b>${c.id === cur ? ' <span class="b b-ok">open now</span>' : ''}${c.main ? ' <span class="b b-info">first company</span>' : ''}</td>
+      <td class="who">${who(c)}</td><td>${esc((c.created || '').slice(0, 10))}${c.created_by && c.created_by !== 'system' ? ' · ' + esc(c.created_by) : ''}</td>
+      <td style="white-space:nowrap">${c.id === cur ? '' : `<button data-open="${esc(c.id)}">Open</button> `}<button data-who="${esc(c.id)}">Who can open it</button> <button data-ren="${esc(c.id)}">Rename</button></td></tr>`).join('')}</table>
+      <p class="small muted">Administrators (${admins.map(u => esc(u.full_name || u.username)).join(', ') || 'none'}) can open every company. Someone you add under Users is given the company you are working in; change it here.</p>`;
+    $$('[data-open]', main).forEach(b => b.onclick = () => switchTo(m.companies.find(c => c.id === b.dataset.open)));
+    $$('[data-ren]', main).forEach(b => b.onclick = async () => {
+      const c = m.companies.find(x => x.id === b.dataset.ren);
+      const name = await QC.prompt('Rename company', 'Company name', c.name);
+      if (name === null || name.trim() === c.name) return;
+      try {
+        await QC.api('PUT', 'companies/' + encodeURIComponent(c.id), { name });
+        QC.toast('Renamed.', 'ok');
+        if (c.id === cur) { location.reload(); return; }
+        QC.route();
+      } catch (e) { QC.toast(e.message, 'err'); }
+    });
+    $$('[data-who]', main).forEach(b => b.onclick = async () => {
+      const c = m.companies.find(x => x.id === b.dataset.who);
+      const people = m.users.filter(u => !u.admin);
+      const html = people.length ? `<p class="small">Tick the people who may open <b>${esc(c.name)}</b>. Administrators can always open every company.</p>
+        <div class="co-chk">${people.map(u => `<label><input type="checkbox" value="${u.id}" ${c.users.includes(u.id) ? 'checked' : ''}>
+        ${esc(u.full_name || u.username)} <span class="tiny muted">${esc(u.username)}${u.active ? '' : ' · disabled'}</span></label>`).join('')}</div>`
+        : '<p>There are no users other than administrators yet. Add people under Users first.</p>';
+      await QC.modal('Who can open ' + c.name, html, [{ label: 'Cancel', value: null }, ...(people.length ? [{
+        label: 'Save', cls: 'primary', onClick: async md => {
+          const ids = $$('input[type=checkbox]:checked', md).map(x => +x.value);
+          const keepAdmins = c.users.filter(id => byId[id] && byId[id].admin);
+          await QC.api('PUT', 'companies/' + encodeURIComponent(c.id), { users: ids.concat(keepAdmins) });
+          QC.toast('Saved.', 'ok'); QC.route();
+        }
+      }] : [])]);
+    });
+  });
+})();
+</script>
 </body></html>
