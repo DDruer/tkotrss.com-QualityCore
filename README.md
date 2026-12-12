@@ -30,3 +30,22 @@ QualityCore can be added to a Claude account as a custom connector, so Claude ca
 - Optional environment variables: `QC_PUBLIC_URL` (fixed public address, if the site is reached through another
   domain), `QC_MCP_REFRESH_DAYS` (how long a connection lasts without use, default 30),
   `QC_MCP_REDIRECT_HOSTS` (extra https hosts allowed to receive sign-ins; Claude's are built in).
+
+## Claude features without an API key
+On the shared copy, QualityCore's Claude features run in each person's own Claude account (their Claude plan), with no
+API key. This is the default AI service; an API key is only needed if someone picks another AI service in the
+AI assistant's settings (⚙).
+- How it works: the page saves the work as a **Claude job** and opens Claude (claude.ai) in a new tab with a short
+  message naming the job (also copied to the clipboard). The person presses Send. Claude, signed in through the
+  connector, reads the job (`get_claude_job`), does the work with the connector tools, and hands the answer back
+  (`finish_claude_job`). The page checks the job every few seconds and shows the answer.
+- Covered: ✨ AI assistant panel, ✨ Ask Claude in every prompt dialog (PFMEA, control plan, process flow, 8D,
+  studies' Explain with AI, ...), Shop CAD's AI tab (Claude edits the open drawing with `get_drawing` / `edit_drawing`;
+  the change shows within seconds and Undo takes it back) and Shop CAD's Read print with Claude (the print goes to the
+  job as up to 12 picture sections, `get_claude_job_image`; the callouts come back to the review list).
+- A job is visible only to the person who made it. Jobs and their pictures are removed after 7 days; pictures as soon
+  as the job is done.
+- Needs the connector added once in the person's Claude account (see above).
+- Code: `api/qc_handoff.py` (jobs, `/api/claude/jobs`), tools in `api/qc_mcp.py`, page side `QC.claudeJob` in
+  `qualitycore-web/index.html` and the `handoff` service in `qualitycore-web/shopcad/index.html`.
+  Test: `python3 cloud/test_handoff.py`.

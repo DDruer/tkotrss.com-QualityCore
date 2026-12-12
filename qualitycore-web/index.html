@@ -1110,7 +1110,7 @@ for n in os.listdir('/data'):
         'Open each <b>Operation print</b> and draw what that department needs: lines, rectangles, circles, arcs, text, dimensions and balloons, on layers, with end / mid / centre snaps and the command line (l, rec, c, a, t, d, b, m, co, e).',
         'Open the <b>PIS</b>, use <b>Pull balloons…</b> to bring in the characteristics this operation controls, set gauges and frequencies, then <b>Export PIS (.docx)</b> into the shop template.',
         '<b>Open DXF</b> / <b>Save DXF</b> exchange drawings with LibreCAD and AutoCAD. <b>Library</b> holds the worked example WCES0027867 AA.']) +
-      tip('The <b>AI</b> tab and <b>Read print with Claude</b> use the AI service you set up in the ✨ AI assistant (your own key). Every change appears on the drawing while you watch, and Undo takes it back.')),
+      tip('The <b>AI</b> tab and <b>Read print with Claude</b> use the AI service chosen in the ✨ AI assistant. With <b>Claude, with your own Claude account</b> (no API key) they open Claude in a new tab; Claude works through your QualityCore connector and its changes and callouts come back here. Every change appears on the drawing while you watch, and Undo takes it back.')),
     S('grids', 'Working with lists (grids)', ['grid', 'list', 'inline edit', 'double-click', 'sort', 'search', 'columns', 'export', 'CSV', 'ods', 'LibreOffice', 'Excel', 'import', 'print'],
       steps(['<b>＋ New</b> opens an empty form.', '<b>Double-click a cell</b> to change it directly in the list. Enter saves, Esc cancels. Long texts: Ctrl+Enter saves.',
         '<b>✎</b> at the start of a row opens the full form with attachments and history.', 'Click a column heading to sort; click again to reverse.',
@@ -1333,7 +1333,8 @@ for n in os.listdir('/data'):
     { title: '8. AI engineering assistant', sections: [
       S('ai', 'Using the AI assistant and failure-mode library', ['AI', 'artificial intelligence', 'prompt', 'Ollama', 'ChatGPT', 'library', 'suggestions', 'local AI'],
         `<p><b>Offline library</b> - typical failure chains for receiving, laser, punching, press brake, welding, assembly, pre-treatment, powder coating, curing, deburr, inspection, packaging and shipping with starting S/O/D. Use it from the PFMEA (📚 Suggest from library) or browse it under Tools.</p>
-        <p><b>Prompt library</b> - ✨ buttons on PFMEA, control plan, process flow, 8D, studies, aspects and HIRA build a complete engineering prompt from the record. Copy it into any AI assistant.</p>` +
+        <p><b>Prompt library</b> - ✨ buttons on PFMEA, control plan, process flow, 8D, studies, aspects and HIRA build a complete engineering prompt from the record. Copy it into any AI assistant, or press <b>✨ Ask Claude</b>.</p>
+        <p><b>Claude with your own Claude account (no API key)</b> - on the shared QualityCore this is the default AI service. Once, in Claude: Settings → Connectors → Add custom connector, address <span class="mono">https://&lt;this site&gt;/mcp</span>, and sign in with your QualityCore login. After that every ✨ Claude button (AI assistant, Ask Claude, Shop CAD AI tab and Read print with Claude) opens Claude in a new tab with the job ready; press Send. Claude works in QualityCore as you, on your Claude plan, every change is in the audit trail, and the answer comes back to the page that asked. An API key is only needed for the other AI services.</p>` +
         steps(['Optional private AI: install <b>Ollama</b> (free) on a PC on your network and run a model, e.g. <span class="mono">ollama pull llama3.1</span>.',
           'Administration → Settings → AI connection: endpoint <span class="mono">http://PC-NAME:11434/v1/chat/completions</span>, model <span class="mono">llama3.1</span>. Save.', 'The ✨ dialogs now show <b>Ask company AI</b>.']) +
         warn('AI output is a draft. The cross-functional team decides ratings and actions. Never send customer-confidential drawings or data to a cloud AI without authorisation.'))
@@ -2096,7 +2097,27 @@ for n in os.listdir('/data'):
       <p class="tiny muted">AI output is a draft. Severity, occurrence and detection ratings and AP are decided by the cross-functional team. Do not send customer-confidential drawings or data to cloud AI services without authorization.</p>`,
       [{ label: 'Close', value: null },
        { label: '📋 Copy prompt', onClick: async m => { await QC.copy($('#pt', m).value); QC.toast('Prompt copied - paste it into your AI assistant.', 'ok'); return false; } },
-       ...(QC.meta.ai_enabled ? [{ label: '✨ Ask company AI', cls: 'primary', onClick: async m => {
+       ...(QC.aiActive && QC.aiActive() ? [{ label: '✨ Ask Claude', cls: 'primary', onClick: async m => {
+         const c = QC.aiActive(), text = $('#pt', m).value;
+         if (c.kind !== 'handoff') {
+           $('#pa', m).innerHTML = '<p class="muted">Asking ' + esc(c.p.label) + '…</p>';
+           try { const r = await QC.api('POST', 'ai', { prompt: text }); $('#pa', m).innerHTML = `<h3>AI draft</h3><div class="card" style="white-space:pre-wrap">${esc(r.text)}</div>`; }
+           catch (e) { $('#pa', m).innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+           return false;
+         }
+         const w = window.open('', '_blank');   // inside the click
+         $('#pa', m).innerHTML = '<p class="muted">Handing this to Claude…</p>';
+         try {
+           const j = await QC.claudeJob('prompt', text, { module: mod || '', record_id: (rec && rec.id) || null, part_id: part_id || null, screen: location.hash }, { win: w });
+           $('#pa', m).innerHTML = `<p class="muted">${esc(QC.claudeOpenedText(j.id))}</p>`;
+           const r = await j.wait();
+           if (!document.body.contains(m)) return false;
+           $('#pa', m).innerHTML = r.status === 'done' ? `<h3>Claude's draft</h3><div class="card" style="white-space:pre-wrap">${esc(r.answer)}</div>`
+             : `<p class="muted">Job #${j.id} ${r.status === 'timeout' ? 'is not finished yet; the answer is in the Claude tab' : 'was cancelled'}.</p>`;
+         } catch (e) { $('#pa', m).innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+         return false;
+       } }] : []),
+       ...(QC.meta.ai_enabled ? [{ label: '✨ Ask company AI', onClick: async m => {
          $('#pa', m).innerHTML = '<p class="muted">Asking the AI… (local models can take a minute)</p>';
          try { const r = await QC.api('POST', 'ai', { prompt: $('#pt', m).value }); $('#pa', m).innerHTML = `<h3>AI draft</h3><div class="card" style="white-space:pre-wrap">${esc(r.text)}</div>`; }
          catch (e) { $('#pa', m).innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -3893,7 +3914,8 @@ for n in os.listdir('/data'):
 
   /* ---------- AI assistant ---------- */
   const PROVIDERS = {
-    claude: { label: 'Claude (Anthropic)', kind: 'anthropic', endpoint: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-5-5', keys: 'https://console.anthropic.com/settings/keys' },
+    account: { label: 'Claude, with your own Claude account (no API key)', kind: 'handoff', endpoint: '', model: '', nokey: true, keys: '', cloud: true },
+    claude: { label: 'Claude (Anthropic API key)', kind: 'anthropic', endpoint: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-5-5', keys: 'https://console.anthropic.com/settings/keys' },
     gemini: { label: 'Gemini (Google)', kind: 'openai', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey' },
     grok: { label: 'Grok (xAI)', kind: 'openai', endpoint: 'https://api.x.ai/v1/chat/completions', model: 'grok-4.7', keys: 'https://console.x.ai' },
     openai: { label: 'ChatGPT (OpenAI)', kind: 'openai', endpoint: 'https://api.openai.com/v1/chat/completions', model: 'gpt-5', keys: 'https://platform.openai.com/api-keys' },
@@ -3907,14 +3929,68 @@ for n in os.listdir('/data'):
   const CFG_KEY = 'qc_ai_connector';
   function cfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch (e) { return {}; } }
   function saveCfg(c) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); }
+  const canHandoff = () => !!window.QC_CLOUD;   // Claude jobs need the shared (cloud) QualityCore and its connector
   function active() {
-    const c = cfg(); const p = PROVIDERS[c.provider]; if (!p) return null;
+    const c = cfg();
+    // nothing chosen yet: on the shared QualityCore, use Claude through the person's own Claude account
+    if (!c.provider && canHandoff()) return { id: 'account', p: PROVIDERS.account, kind: 'handoff', endpoint: '', model: '', key: '', askFirst: false };
+    const p = PROVIDERS[c.provider]; if (!p) return null;
+    if (p.kind === 'handoff') return canHandoff() ? { id: c.provider, p, kind: 'handoff', endpoint: '', model: '', key: '', askFirst: false } : null;
     const key = (c.keys || {})[c.provider] || '';
     if (!key && !p.nokey && c.provider !== 'custom') return null;
     return { id: c.provider, p, kind: p.kind, endpoint: c.endpoint || p.endpoint, model: c.model || p.model, key, askFirst: !!c.askFirst };
   }
 
   QC.aiActive = () => active();
+
+  /* ---------- Claude with the person's own Claude account: no API key ----------
+     QualityCore saves the work as a "Claude job" and opens Claude (claude.ai) in a new tab with a short message naming
+     it. Claude, signed in to QualityCore through the QualityCore connector, reads the job, does the work as this person
+     and hands the answer back; this page checks the job every few seconds and shows the answer. */
+  QC.connectorUrl = () => location.origin + '/mcp';
+  QC.claudeJob = async function (kind, task, context, o) {
+    o = o || {};
+    // open the tab now, while the click still counts, so the browser does not block it
+    let w = o.win !== undefined ? o.win : null;
+    if (o.win === undefined) { try { w = window.open('', '_blank'); } catch (e) { w = null; } }
+    try { if (w) w.document.write('<!doctype html><title>Claude</title><p style="font:16px system-ui;margin:40px">Handing this to Claude…</p>'); } catch (e) { }
+    let job;
+    try {
+      job = await QC.api('POST', 'claude/jobs', { kind, task, context: context || {} });
+      for (const [i, im] of (o.images || []).entries()) {
+        if (o.onProgress) o.onProgress('Sending picture ' + (i + 1) + ' of ' + o.images.length + ' to the job…');
+        await QC.api('POST', 'claude/jobs/' + job.id + '/images', { index: i, mime: im.mime, data: im.data, note: im.note || '' });
+      }
+    } catch (e) { try { if (w) w.close(); } catch (e2) { } throw e; }
+    try { await QC.copy(job.prompt); } catch (e) { }
+    let opened = false;
+    try { if (w && !w.closed) { w.opener = null; w.location.href = job.claude_url; opened = true; } } catch (e) { }
+    if (!opened) {
+      QC.modal('Open Claude', `<p>Your browser stopped QualityCore from opening a new tab.</p>
+        <p><a class="btn primary" href="${esc(job.claude_url)}" target="_blank" rel="noopener">Open Claude</a></p>
+        <p class="small muted">The message for Claude is also copied, so you can paste it into any Claude chat.</p>`);
+    }
+    let stop = false;
+    return {
+      id: job.id, prompt: job.prompt, url: job.claude_url,
+      async wait(onTick) {
+        const until = Date.now() + 90 * 60000;
+        while (!stop && Date.now() < until) {
+          await new Promise(r => setTimeout(r, document.hidden ? 6000 : 3000));
+          if (stop) break;
+          try {
+            const r = await QC.api('GET', 'claude/jobs/' + job.id);
+            if (onTick) onTick(r);
+            if (r.status !== 'waiting') return r;
+          } catch (e) { if (onTick) onTick({ status: 'waiting', error: e.message }); }
+        }
+        return { id: job.id, status: stop ? 'cancelled' : 'timeout', answer: '' };
+      },
+      async cancel() { stop = true; try { await QC.api('POST', 'claude/jobs/' + job.id + '/cancel', {}); } catch (e) { } }
+    };
+  };
+  QC.claudeOpenedText = id => 'Claude is open in a new tab with this as QualityCore job #' + id + '. Press Send there (the message is also copied). ' +
+    'Claude works through your QualityCore connector, as you, and its answer shows here when it is done.';
 
   const TOOLS = [
     { name: 'list_registers', description: 'List every QualityCore register (module) with its key, label, group and whether it belongs to a part (scope "part") or the whole company.', params: {} },
@@ -4026,7 +4102,7 @@ for n in os.listdir('/data'):
   // the existing "AI draft" buttons (POST /api/ai) use the browser connector when one is set up
   const baseApi = QC.api;
   QC.api = async function (method, path, body, raw) {
-    if (method === 'POST' && path === 'ai' && active()) {
+    if (method === 'POST' && path === 'ai' && active() && active().kind !== 'handoff') {
       const r = await callModel(active(), [{ role: 'user', text: String((body || {}).prompt || '') }], false);
       return { text: r.text };
     }
@@ -4056,20 +4132,27 @@ for n in os.listdir('/data'):
   }
   function add(cls, text) { const d = document.createElement('div'); d.className = 'ai-msg ' + cls; d.textContent = text; const l = document.getElementById('ai-log'); l.appendChild(d); l.scrollTop = l.scrollHeight; return d; }
   function step(text) { const d = document.createElement('div'); d.className = 'ai-step'; d.textContent = text; const l = document.getElementById('ai-log'); l.appendChild(d); l.scrollTop = l.scrollHeight; }
-  function who() { const c = active(); document.getElementById('ai-who').textContent = c ? c.p.label.replace(/ \(.*/, '') + ' · ' + c.model : 'not connected'; }
-  function hello() { const c = active(); add('ai-bot', c ? 'Connected to ' + c.p.label + '. Ask a question or tell me what to do, and I will do the steps in QualityCore for you.' : 'Choose an AI service first (⚙). You need your own API key from that service.'); }
+  function who() { const c = active(); document.getElementById('ai-who').textContent = !c ? 'not connected' : c.kind === 'handoff' ? 'Claude · your account' : c.p.label.replace(/ \(.*/, '') + ' · ' + c.model; }
+  function hello() {
+    const c = active();
+    if (c && c.kind === 'handoff') { add('ai-bot', 'Tell me what to do and I will hand it to Claude in your own Claude account (no API key). Claude opens in a new tab, does the steps in QualityCore through your QualityCore connector, and its summary shows here.'); return; }
+    add('ai-bot', c ? 'Connected to ' + c.p.label + '. Ask a question or tell me what to do, and I will do the steps in QualityCore for you.' : 'Choose an AI service first (⚙).');
+  }
 
   function showSettings(hide) {
     const el = panel(), box = el.querySelector('#ai-set');
     if (hide) { box.hidden = true; el.querySelector('#ai-log').hidden = false; el.querySelector('#ai-f').hidden = false; return; }
-    const c = cfg(); const cur = c.provider || 'claude';
+    const c = cfg(); const cur = c.provider || (canHandoff() ? 'account' : 'claude');
     box.innerHTML = `<h3 style="margin-top:0">AI connectors</h3>
-      <div class="field"><label>AI service</label><select id="ai-p">${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>
-      <div class="field"><label>Model</label><input id="ai-m"></div>
+      <div class="field"><label>AI service</label><select id="ai-p">${Object.entries(PROVIDERS).filter(([k, p]) => !p.cloud || canHandoff()).map(([k, p]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>
+      <div id="ai-acct" class="small" hidden><p><b>No API key.</b> Each ✨ Claude button opens Claude (claude.ai) in a new tab with the job ready. Claude does the work in QualityCore through your QualityCore connector, as you, on your own Claude plan, and the answer comes back to the page that asked.</p>
+        <p>One-time setup in Claude: <b>Settings → Connectors → Add custom connector</b>, address <span class="mono" id="ai-mcp"></span>, then sign in with your QualityCore login. Already done? Nothing more to set up.</p>
+        <p class="muted">Each time, press Send in Claude. If Claude asks to use a QualityCore tool, allow it.</p></div>
+      <div id="ai-keyed"><div class="field"><label>Model</label><input id="ai-m"></div>
       <div class="field"><label>API key <a id="ai-kl" target="_blank" rel="noopener" class="tiny">get a key</a></label><input id="ai-k" type="password" autocomplete="off"></div>
       <details><summary class="small">Advanced: endpoint URL</summary><div class="field"><input id="ai-e"></div></details>
-      <label class="small inline" style="margin:8px 0"><input type="checkbox" id="ai-ask" ${c.askFirst ? 'checked' : ''} style="width:auto"> Ask me before each change it makes</label>
-      <div class="warnbox small">The key is kept only in this browser on this computer. It is never put in the website, in the company data file or in backups. Only send customer data to a service your customers' confidentiality terms allow; Ollama keeps everything on your own PC.</div>
+      <label class="small inline" style="margin:8px 0"><input type="checkbox" id="ai-ask" ${c.askFirst ? 'checked' : ''} style="width:auto"> Ask me before each change it makes</label></div>
+      <div class="warnbox small" id="ai-warn">The key is kept only in this browser on this computer. It is never put in the website, in the company data file or in backups. Only send customer data to a service your customers' confidentiality terms allow; Ollama keeps everything on your own PC.</div>
       <div style="display:flex;gap:8px;margin-top:10px"><button class="primary" type="button" id="ai-save">Save</button><button type="button" id="ai-test">Test</button><button type="button" id="ai-forget" class="ghost">Forget key</button></div>
       <div class="small" id="ai-tmsg" style="margin-top:8px"></div>`;
     const fill = () => {
@@ -4078,13 +4161,17 @@ for n in os.listdir('/data'):
       box.querySelector('#ai-e').value = (same && c.endpoint) || p.endpoint;
       box.querySelector('#ai-k').value = (c.keys || {})[k] || ''; box.querySelector('#ai-k').placeholder = p.nokey ? 'not needed' : 'paste your key';
       const kl = box.querySelector('#ai-kl'); kl.href = p.keys || '#'; kl.hidden = !p.keys;
+      const acct = p.kind === 'handoff';
+      box.querySelector('#ai-acct').hidden = !acct; box.querySelector('#ai-keyed').hidden = acct; box.querySelector('#ai-warn').hidden = acct;
+      box.querySelector('#ai-test').hidden = acct; box.querySelector('#ai-forget').hidden = acct;
+      box.querySelector('#ai-mcp').textContent = QC.connectorUrl();
     };
     box.querySelector('#ai-p').onchange = fill; fill();
     const collect = () => { const k = box.querySelector('#ai-p').value, n = cfg(); n.keys = n.keys || {};
       n.provider = k; n.model = box.querySelector('#ai-m').value.trim(); n.endpoint = box.querySelector('#ai-e').value.trim();
       const key = box.querySelector('#ai-k').value.trim(); if (key) n.keys[k] = key; else delete n.keys[k];
       n.askFirst = box.querySelector('#ai-ask').checked; return n; };
-    box.querySelector('#ai-save').onclick = () => { const n = collect(); if (!n.model) { box.querySelector('#ai-tmsg').textContent = 'Type the model name.'; return; } saveCfg(n); who(); showSettings(true); QC.toast('AI service saved in this browser.', 'ok'); };
+    box.querySelector('#ai-save').onclick = () => { const n = collect(); if (!n.model && PROVIDERS[n.provider].kind !== 'handoff') { box.querySelector('#ai-tmsg').textContent = 'Type the model name.'; return; } saveCfg(n); who(); showSettings(true); QC.toast('AI service saved in this browser.', 'ok'); };
     box.querySelector('#ai-forget').onclick = () => { const n = cfg(); if (n.keys) delete n.keys[box.querySelector('#ai-p').value]; saveCfg(n); fill(); who(); };
     box.querySelector('#ai-test').onclick = async () => {
       const n = collect(); saveCfg(n); who(); const t = box.querySelector('#ai-tmsg'); t.textContent = 'Testing…';
@@ -4098,6 +4185,7 @@ for n in os.listdir('/data'):
     if (busy) return;
     const el = panel(), q = el.querySelector('#ai-q'), text = q.value.trim(); if (!text) return;
     const c = active(); if (!c) { showSettings(false); return; }
+    if (c.kind === 'handoff') return sendToClaude(el, q, text);
     q.value = ''; add('ai-user', text); hist.push({ role: 'user', text });
     busy = true; el.querySelector('#ai-go').disabled = true; const st = el.querySelector('#ai-state'); QC._aiChanged = false;
     try {
@@ -4121,6 +4209,29 @@ for n in os.listdir('/data'):
     busy = false; el.querySelector('#ai-go').disabled = false; st.textContent = '';
     if (hist.length > 60) hist = hist.slice(-40).filter((h, i, a) => !(i === 0 && h.role !== 'user'));
     if (QC._aiChanged) { try { QC.route(); } catch (e) { } }
+  }
+
+  let curJob = null;
+  async function sendToClaude(el, q, text) {
+    const w = window.open('', '_blank');   // inside the click, so the browser allows the new tab
+    q.value = ''; add('ai-user', text);
+    const st = el.querySelector('#ai-state'), msg = add('ai-bot', 'Handing this to Claude…');
+    const p = QC.currentPart;
+    try {
+      if (curJob) curJob.cancel();
+      const j = curJob = await QC.claudeJob('assistant', text, {
+        screen: location.hash || '#/', part: p ? { id: p.id, part_no: p.part_no, rev: p.rev, name: p.name } : null,
+        company: (QC.meta.settings || {}).company_name || '', today: new Date().toISOString().slice(0, 10)
+      }, { win: w });
+      msg.textContent = QC.claudeOpenedText(j.id);
+      st.innerHTML = 'Waiting for Claude (job #' + j.id + ') <a href="#" id="ai-cancel">cancel</a>';
+      const cx = el.querySelector('#ai-cancel'); if (cx) cx.onclick = e => { e.preventDefault(); j.cancel(); };
+      const r = await j.wait();
+      if (curJob === j) { curJob = null; st.textContent = ''; }
+      if (r.status === 'done') { add('ai-bot', r.answer || 'Claude finished.'); try { QC.route(); } catch (e) { } }
+      else if (r.status === 'timeout') add('ai-err', 'Claude has not finished job #' + j.id + ' yet. Its answer is in the Claude tab.');
+      else add('ai-step', 'Job #' + j.id + ' cancelled.');
+    } catch (e) { add('ai-err', e.message); st.textContent = ''; }
   }
 
   QC.openAssistant = function () { const el = panel(); el.hidden = false; who(); if (!el.querySelector('#ai-log').children.length) hello(); if (!active()) showSettings(false); el.querySelector('#ai-q').focus(); };

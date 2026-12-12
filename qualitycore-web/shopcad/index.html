@@ -141,7 +141,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
     <p class="hint" id="uInfo"></p></div></div>
   <div class="pane" id="p-prop"><div id="propBox"></div></div>
   <div class="pane" id="p-ai">
-   <div class="log" id="aiLog"><div class="msg">This uses the AI service set up in QualityCore's AI assistant (your own key). Ask me to draw or change something in this drawing, for example: "add a Ø6.0 hole at 30, 8 on CUT_INNER" or "move balloon 21 down 3 mm". You'll see each change on the canvas as I make it, and Undo takes it back.</div></div>
+   <div class="log" id="aiLog"><div class="msg">This uses the AI service chosen in QualityCore's AI assistant. With Claude in your own Claude account (no API key) your request opens in Claude in a new tab, and Claude changes this drawing through your QualityCore connector. Ask me to draw or change something in this drawing, for example: "add a Ø6.0 hole at 30, 8 on CUT_INNER" or "move balloon 21 down 3 mm". You'll see each change on the canvas as I make it, and Undo takes it back.</div></div>
    <textarea id="aiIn" placeholder="Tell Claude what to draw or change…"></textarea>
    <div class="row"><button id="aiGo" class="on">Send</button><button id="aiStop">Stop</button></div>
    <p class="hint" id="aiNote"></p>
@@ -285,9 +285,10 @@ textarea{width:100%;min-height:70px;resize:vertical}
     const c = QC.aiActive && QC.aiActive();
     if (!c) {
       try { QC.openAssistant && QC.openAssistant(); } catch (e) { }
-      const e = new Error('No AI service is set up in QualityCore yet. In the AI assistant panel that just opened, choose Claude and paste your API key, then try again.');
+      const e = new Error('No AI service is set up in QualityCore yet. Choose one in the AI assistant panel that just opened, then try again.');
       e.code = 'no_ai'; throw e;
     }
+    if (c.kind === 'handoff') { const e = new Error('This runs in Claude with your own account: use the Claude buttons.'); e.code = 'handoff'; throw e; }
     return c;
   }
   async function post(c, body, signal) {
@@ -350,7 +351,14 @@ textarea{width:100%;min-height:70px;resize:vertical}
     return JSON.parse(txt.slice(a, z + 1));
   };
 
-  const services = { db, assets, downloads, sample };
+  /* Claude with the person's own Claude account (no API key): the work goes to Claude as a QualityCore Claude job */
+  const handoff = {
+    active: () => { const c = QC.aiActive && QC.aiActive(); return !!(c && c.kind === 'handoff'); },
+    job: (kind, task, context, o) => QC.claudeJob(kind, task, context, o),
+    opened: id => QC.claudeOpenedText(id)
+  };
+
+  const services = { db, assets, downloads, sample, handoff };
   window.claude = { use: async name => { if (!services[name]) throw new Error('not available'); return services[name]; } };
 })();
 </script>
@@ -524,6 +532,7 @@ async function initDb(){
  try{dl=await claude.use('downloads')}catch{}
  try{assets=await claude.use('assets')}catch{}
  try{sample=await claude.use('sample')}catch{}
+ try{handoff=await claude.use('handoff')}catch{}
  if(!sample){$('#aiNote').textContent='The AI panel is not available in this view.';$('#aiGo').disabled=true}
  let db=null;const to=setTimeout(()=>{if(!db){setStat('Offline – local only','warn');localFallback()}},10000);
  try{db=await claude.use('db')}catch{}
@@ -534,7 +543,7 @@ async function initDb(){
   const map={};for(const d of qs.docs){const v=d.data();map[d.id]={name:v.name||d.id,data:v}}
   drawings=map;
   const want=(dw&&dw.id)||location.hash.slice(1);
-  if(want&&map[want]){const v=map[want].data;if(!dw||dw.id!==want){loadDoc(want,v);if(!dw._shown){dw._shown=1;showView('cad')}}else if(v.tok!==lastTok&&v.tok!==loadedTok&&!unsaved){loadDoc(want,v);toast('Drawing updated')}}
+  if(want&&map[want]){const v=map[want].data;if(!dw||dw.id!==want){loadDoc(want,v);if(!dw._shown){dw._shown=1;showView('cad')}}else if(v.tok!==lastTok&&v.tok!==loadedTok&&!unsaved){undo.push(snapshot());if(undo.length>150)undo.shift();redo=[];loadDoc(want,v);toast(String(v.tok).startsWith('claude-')?'Claude changed the drawing (Undo takes it back)':'Drawing updated')}}
   else if(!dw&&!qs.metadata?.fromCache)$('#empty').classList.add('show')
   renderDwgSel();if(!unsaved)setStat('Saved · live','live');if($('#vParts').classList.contains('show'))renderParts()
  },err=>{setStat('Live sync error','warn');toast(String(err?.message||err))});
@@ -783,7 +792,7 @@ $('#bSave').onclick=async()=>{if(!dw)return;const data=toDXF(),fn=(dw.name||'dra
  try{await navigator.clipboard.writeText(data);toast('Download not available here, DXF copied to clipboard')}catch{toast('Download not available in this view')}};
 
 /* ---------- Claude panel ---------- */
-let aiAbort=null;
+let aiAbort=null,handoff=null,aiJob=null;
 const SYS=`You are a CAD drafter working inside a 2D CAD editor (LibreCAD-style) for an automotive/transit sheet-metal and fabrication shop. Units are millimetres, X right, Y up. You change the open drawing only through the tools; each change appears live on the user's screen and can be undone.
 Entity schema (JSON): common {id, t, l:layer, col?:ACI colour override}.
  line {a:[x,y], b:[x,y]} · circle {p:[x,y], r} · arc {p, r, s:startDeg, e:endDeg, counter-clockwise} · poly {pts:[[x,y]...], closed:bool}
@@ -808,14 +817,24 @@ const TOOLSDEF=()=>[
  {name:'zoom_to',description:'Zoom the user\'s view to a window {x0,y0,x1,y1} in drawing units, to show them what you changed.',inputSchema:{type:'object',properties:{x0:{type:'number'},y0:{type:'number'},x1:{type:'number'},y1:{type:'number'}}},
   execute:async({x0,y0,x1,y1})=>{const w=Math.max(x1-x0,1),h=Math.max(y1-y0,1),s=Math.min((W-40)/w,(H-40)/h);view.s=s;view.ox=(W-w*s)/2-x0*s;view.oy=(H+h*s)/2+y0*s;draw();return{ok:true}}}];
 let aiHist=[];
+async function aiHandoff(q){const w=window.open('','_blank');/* inside the click, so the browser allows the tab */
+ $('#aiIn').value='';aiMsg(q,'me');const out=aiMsg('Handing this to Claude…');$('#aiGo').disabled=true;
+ try{if(unsaved)await save();
+  const j=aiJob=await handoff.job('shopcad_draw',q,{drawing_id:dw.id,drawing_name:dw.name,current_layer:cur,layers:dw.layers.map(l=>l.name),part:dw.part||null,dept:dw.dept||'',selected:[...sel]},{win:w});
+  out.textContent=handoff.opened(j.id)+' Its changes appear on the drawing as it makes them; Undo takes them back.';$('#aiGo').disabled=false;
+  const r=await j.wait();if(aiJob===j)aiJob=null;
+  aiMsg(r.status==='done'?(r.answer||'Claude finished.'):r.status==='timeout'?'Claude has not finished job #'+j.id+' yet; see the Claude tab.':'Job #'+j.id+' cancelled.')}
+ catch(e){out.textContent='Could not hand this to Claude: '+(e?.message||e)}
+ $('#aiGo').disabled=false}
 $('#aiGo').onclick=async()=>{const q=$('#aiIn').value.trim();if(!q||!sample)return;if(!dw){toast('Open or create a drawing first');return}
+ if(handoff?.active())return aiHandoff(q);
  $('#aiIn').value='';aiMsg(q,'me');const out=aiMsg('Thinking…');aiAbort=new AbortController();$('#aiGo').disabled=true;
  aiHist.push({role:'user',content:q});const msgs=[{role:'user',content:SYS+'\n\nDrawing open: "'+dw.name+'".'},{role:'assistant',content:'Understood.'},...aiHist.slice(-8)];
  try{const r=await sample(msgs,{tools:TOOLSDEF(),signal:aiAbort.signal,modelTier:'complex',cache:false,onText:({text})=>{out.textContent=text||'Working…'}});
   out.textContent=r.text||'Done.';aiHist.push({role:'assistant',content:r.text||'Done.'})}
  catch(e){out.textContent=e?.code==='not_granted'?'Claude is not allowed in this view.':e?.code==='rate_limited'?'Too many requests just now, try again in a minute.':e?.name==='AbortError'?'Stopped.':'Something went wrong: '+(e?.message||e)}
  $('#aiGo').disabled=false;aiAbort=null};
-$('#aiStop').onclick=()=>aiAbort?.abort();
+$('#aiStop').onclick=()=>{aiAbort?.abort();if(aiJob){aiJob.cancel();aiJob=null}};
 $('#aiIn').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey))$('#aiGo').click()});
 
 /* ---------- start ---------- */
@@ -1038,27 +1057,48 @@ qty: the number before X (4 for "4X"), else 1. critical: true when the callout c
 If this image shows the general tolerance block, also give general = {"0":"3","1":"1","2":"0.5","3":"","angle":"1"}: the ± value by number of decimal places; otherwise general = null.
 Write Ø for diameter. Reply with JSON only:
 {"items":[{"text":"","kind":"dim","box":[0,0,0,0],"nominal":"","upper":"","lower":"","qty":1,"critical":false}],"general":null}`}
-async function visionDetect(c,prog){const W=c.img.width,H=c.img.height,T=1400;let k=1,cols=Math.ceil(W/T),rows=Math.ceil(H/T);
- while(cols*rows>6){k*=.88;cols=Math.ceil(W*k/T);rows=Math.ceil(H*k/T)}
+function visionGrid(c,T,maxTiles){const W=c.img.width,H=c.img.height;let k=1,cols=Math.ceil(W/T),rows=Math.ceil(H/T);
+ while(cols*rows>maxTiles){k*=.88;cols=Math.ceil(W*k/T);rows=Math.ceil(H*k/T)}
  const tw=W/cols,th=H/rows,ov=.1,jobs=[];for(let r=0;r<rows;r++)for(let q=0;q<cols;q++)jobs.push({r,q,rows,cols,x0:Math.max(0,q*tw-tw*ov),y0:Math.max(0,r*th-th*ov),x1:Math.min(W,(q+1)*tw+tw*ov),y1:Math.min(H,(r+1)*th+th*ov)});
+ for(const j of jobs){j.cw=Math.round((j.x1-j.x0)*k);j.ch=Math.round((j.y1-j.y0)*k)}
+ return{W,H,k,jobs}}
+function tileCanvas(c,j){const cv2=document.createElement('canvas');cv2.width=j.cw;cv2.height=j.ch;const g=cv2.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,j.cw,j.ch);g.drawImage(c.img,j.x0,j.y0,j.x1-j.x0,j.y1-j.y0,0,0,j.cw,j.ch);return cv2}
+/* one section's answer -> callouts in print pixels */
+function tileItems(res,j,G,out,gen){const{W,H,k}=G,cw=j.cw,ch=j.ch;if(typeof res==='string')res=JSON.parse(res.replace(/^[^{]*/,'').replace(/[^}]*$/,''));
+ if(res?.general)for(const[a,v]of Object.entries(res.general))if(v!==''&&v!=null&&gen[a]==null)gen[a]=String(v).replace(/[±°\s]/g,'');
+ for(const it of res?.items||[]){const b=it.box;if(!Array.isArray(b)||b.length<4||!it.text)continue;const e=6;
+  const edge=(b[0]<e&&j.x0>0)||(b[1]<e&&j.y0>0)||(b[2]>cw-e&&j.x1<W)||(b[3]>ch-e&&j.y1<H);
+  const px=[j.x0+Math.min(b[0],b[2])/k,j.y0+Math.min(b[1],b[3])/k,j.x0+Math.max(b[0],b[2])/k,j.y0+Math.max(b[1],b[3])/k];
+  out.push({s:String(it.text).trim(),k:KINDS[it.kind]?it.kind:(classify(it.text)||'dim'),px,h:px[3]-px[1],nom:String(it.nominal||''),usl:String(it.upper||''),lsl:String(it.lower||''),qty:+it.qty||1,crit:!!it.critical,edge,src:'claude'})}}
+/* merge duplicates from overlapping sections */
+function mergeTiles(out){const iou=(a,b)=>{const x=Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0])),y=Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1])),i=x*y;return i/Math.min((a[2]-a[0])*(a[3]-a[1])||1,(b[2]-b[0])*(b[3]-b[1])||1)};
+ const res=[];for(const it of out.sort((a,b)=>a.edge-b.edge)){const d=res.find(r=>iou(r.px,it.px)>.35||(normS(r.s)===normS(it.s)&&Math.hypot((r.px[0]+r.px[2])/2-(it.px[0]+it.px[2])/2,(r.px[1]+r.px[3])/2-(it.px[1]+it.px[3])/2)<Math.max(r.h,it.h)*3));
+  if(!d)res.push(it);else if(d.edge&&!it.edge)Object.assign(d,it)}return res}
+async function visionDetect(c,prog){const G=visionGrid(c,1400,6),jobs=G.jobs;
  const out=[],gen={};let done=0,fails=0,lastErr=null;prog(0,jobs.length);
- const run=async j=>{const cw=Math.round((j.x1-j.x0)*k),ch=Math.round((j.y1-j.y0)*k),cv2=document.createElement('canvas');cv2.width=cw;cv2.height=ch;const g=cv2.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cw,ch);g.drawImage(c.img,j.x0,j.y0,j.x1-j.x0,j.y1-j.y0,0,0,cw,ch);
-  const blob=await new Promise(r=>cv2.toBlob(r,'image/png'));
-  try{let res=await sample.json(visionPrompt(cw,ch,j),{images:[blob],modelTier:'complex'});if(typeof res==='string')res=JSON.parse(res.replace(/^[^{]*/,'').replace(/[^}]*$/,''));
-   if(res?.general)for(const[a,v]of Object.entries(res.general))if(v!==''&&v!=null&&gen[a]==null)gen[a]=String(v).replace(/[±°\s]/g,'');
-   for(const it of res?.items||[]){const b=it.box;if(!Array.isArray(b)||b.length<4||!it.text)continue;const e=6;
-    const edge=(b[0]<e&&j.x0>0)||(b[1]<e&&j.y0>0)||(b[2]>cw-e&&j.x1<W)||(b[3]>ch-e&&j.y1<H);
-    const px=[j.x0+Math.min(b[0],b[2])/k,j.y0+Math.min(b[1],b[3])/k,j.x0+Math.max(b[0],b[2])/k,j.y0+Math.max(b[1],b[3])/k];
-    out.push({s:String(it.text).trim(),k:KINDS[it.kind]?it.kind:(classify(it.text)||'dim'),px,h:px[3]-px[1],nom:String(it.nominal||''),usl:String(it.upper||''),lsl:String(it.lower||''),qty:+it.qty||1,crit:!!it.critical,edge,src:'claude'})}}
-  catch(e){fails++;lastErr=e;if(e?.code==='not_granted'||e?.code==='rate_limited'||e?.code==='no_ai')throw e}
+ const run=async j=>{const blob=await new Promise(r=>tileCanvas(c,j).toBlob(r,'image/png'));
+  try{tileItems(await sample.json(visionPrompt(j.cw,j.ch,j),{images:[blob],modelTier:'complex'}),j,G,out,gen)}
+  catch(e){fails++;lastErr=e;if(e?.code==='not_granted'||e?.code==='rate_limited'||e?.code==='no_ai'||e?.code==='handoff')throw e}
   prog(++done,jobs.length)};
  const q=[...jobs];await Promise.all([0,1].map(async()=>{while(q.length)await run(q.shift())}));
  if(fails===jobs.length)throw lastErr||new Error('Claude could not read the print');
- // merge duplicates from overlapping sections
- const iou=(a,b)=>{const x=Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0])),y=Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1])),i=x*y;return i/Math.min((a[2]-a[0])*(a[3]-a[1])||1,(b[2]-b[0])*(b[3]-b[1])||1)};
- const res=[];for(const it of out.sort((a,b)=>a.edge-b.edge)){const d=res.find(r=>iou(r.px,it.px)>.35||(normS(r.s)===normS(it.s)&&Math.hypot((r.px[0]+r.px[2])/2-(it.px[0]+it.px[2])/2,(r.px[1]+r.px[3])/2-(it.px[1]+it.px[3])/2)<Math.max(r.h,it.h)*3));
-  if(!d)res.push(it);else if(d.edge&&!it.edge)Object.assign(d,it)}
- return{items:res,gen,tiles:jobs.length,fails}}
+ return{items:mergeTiles(out),gen,tiles:jobs.length,fails}}
+/* the same reading done by Claude in the person's own Claude account: the sections go to a QualityCore Claude job as
+   pictures (each small enough for Claude to take through the connector) and the callouts come back for review */
+async function visionHandoff(c,w,say){const G=visionGrid(c,1000,12),jobs=G.jobs,images=[];
+ for(const[i,j]of jobs.entries()){const cv2=tileCanvas(c,j);let data='';
+  for(const q of[.85,.72,.6,.48,.36]){data=cv2.toDataURL('image/jpeg',q).split(',')[1];if(data.length<=135000)break}
+  if(data.length>135000)throw new Error('a section of this print is too detailed to send; try again with a smaller print');
+  images.push({mime:'image/jpeg',data,note:`Section ${i} of ${jobs.length} (indexes 0 to ${jobs.length-1}). Read it as follows and keep its JSON for finish_claude_job (result.sections[].index = ${i}); do not show the list to the person.\n\n`+visionPrompt(j.cw,j.ch,j)})}
+ const job=await handoff.job('shopcad_read_print','Read the customer print'+(dw?.name?' under "'+dw.name+'"':'')+' and list its callouts for ballooning ('+jobs.length+' sections).',
+  {drawing_id:dw?.id||'',drawing_name:dw?.name||'',sections:jobs.length},{win:w,images,onProgress:say});
+ say(handoff.opened(job.id)+' The callouts come back here for you to review.');if(det)det.job=job;
+ const r=await job.wait();if(det?.job===job)det.job=null;
+ if(r.status!=='done')throw new Error(r.status==='timeout'?'Claude has not finished job #'+job.id+' yet':'job #'+job.id+' was cancelled');
+ const out=[],gen={};let fails=0;const secs=r.result?.sections||[];
+ for(const[i,j]of jobs.entries()){const sct=secs.find(x=>+x.index===i);if(!sct){fails++;continue}try{tileItems(sct,j,G,out,gen)}catch{fails++}}
+ if(fails===jobs.length)throw new Error('Claude did not send back any sections');
+ return{items:mergeTiles(out),gen,tiles:jobs.length,fails}}
 /* snap Claude's boxes onto exact PDF text where the print has a text layer */
 function snapToText(items,L){if(!L.length)return;for(const it of items){const n=normS(it.s),cx=(it.px[0]+it.px[2])/2,cy=(it.px[1]+it.px[3])/2;
   const m=L.filter(l=>{const t=normS(l.s);return t&&(t===n||(t.length>=3&&n.includes(t))||(n.length>=3&&t.includes(n)))}).sort((a,b)=>Math.hypot((a.x0+a.x1)/2-cx,(a.y0+a.y1)/2-cy)-Math.hypot((b.x0+b.x1)/2-cx,(b.y0+b.y1)/2-cy))[0];
@@ -1072,11 +1112,13 @@ function pxToWorld(px){const u=dw.under,a=[u.x+px[0]*u.s,u.y-px[1]*u.s],b=[u.x+p
 function finishItems(list){const have=dw.ents.filter(e=>e.t==='bal');for(const it of list){if(!it.bb)it.bb=pxToWorld(it.px);applyTol(it,det.gt);
   it.had=have.some(b=>b.to[0]>=it.bb[0]-1.5&&b.to[0]<=it.bb[2]+1.5&&b.to[1]>=it.bb[1]-1.5&&b.to[1]<=it.bb[3]+1.5);it.on=!it.had&&it.k!=='ref'}return list}
 async function readWithClaude(){if(!det?.c?.img)return toast('Claude reads PDF masters; this master has no PDF');if(!sample)return toast('Claude is not available in this view');
- const b=$('#detClaude');b.disabled=true;$('#detInfo').textContent='Claude is reading the print…';
- try{const r=await visionDetect(det.c,(d,n)=>{$('#detInfo').textContent=`Claude is reading the print: section ${Math.min(d+1,n)} of ${n}…`});
+ const ho=handoff?.active(),w=ho?window.open('','_blank'):null;/* the tab opens inside the click */
+ const b=$('#detClaude');b.disabled=true;$('#detInfo').textContent=ho?'Preparing the print sections for Claude…':'Claude is reading the print…';
+ try{const r=ho?await visionHandoff(det.c,w,t=>{if(det)$('#detInfo').textContent=t}):await visionDetect(det.c,(d,n)=>{$('#detInfo').textContent=`Claude is reading the print: section ${Math.min(d+1,n)} of ${n}…`});
+  if(!det)return;
   for(const[a,v]of Object.entries(r.gen))if(det.gt[a]==null)det.gt[a]=v;snapToText(r.items,det.lines);
   det.items=finishItems(r.items);det.how=`Claude read ${r.tiles} sections of the print${r.fails?` (${r.fails} could not be read)`:''}`;renderDet()}
- catch(e){$('#detInfo').textContent=e?.code==='not_granted'?'Claude access was not allowed for this page.':e?.code==='rate_limited'?'Claude is busy, try again in a minute.':'Claude could not read the print: '+(e?.message||e)}
+ catch(e){try{if(w&&!w.closed&&w.location.href==='about:blank')w.close()}catch{}if(!det)return;$('#detInfo').textContent=e?.code==='not_granted'?'Claude access was not allowed for this page.':e?.code==='rate_limited'?'Claude is busy, try again in a minute.':'Claude could not read the print: '+(e?.message||e)}
  finally{b.disabled=false}}
 function renderDet(){if(!det)return;const n=det.items.filter(i=>i.on).length,gt=Object.entries(det.gt).map(([a,v])=>a==='angle'?`angles ±${v}°`:`${a==='0'?'X':'X.'+'X'.repeat(+a)} ±${v}`).join(', ');
  $('#detInfo').textContent=`${det.how}. ${det.items.length} callouts found, ${n} ticked.${gt?' General tolerances: '+gt+'.':''} Hover a row to see it on the print; untick anything you don't want.`;
@@ -1087,7 +1129,7 @@ $('#detList').onchange=ev=>{const r=ev.target.closest('[data-i]');if(!r)return;c
 $('#detList').onmouseover=ev=>{const r=ev.target.closest('[data-i]');const i=r?+r.dataset.i:-1;if(i!==detHover){detHover=i;draw()}};
 $('#detList').onmouseleave=()=>{detHover=-1;draw()};
 $('#detAll').onclick=()=>{det.items.forEach(i=>i.on=!i.had);renderDet()};$('#detNone').onclick=()=>{det.items.forEach(i=>i.on=false);renderDet()};
-const closeDet=()=>{det=null;detHover=-1;$('#detDlg').hidden=true;draw()};$('#detNo').onclick=$('#detX').onclick=closeDet;$('#detClaude').onclick=readWithClaude;
+const closeDet=()=>{if(det?.job){det.job.cancel();det.job=null}det=null;detHover=-1;$('#detDlg').hidden=true;draw()};$('#detNo').onclick=$('#detX').onclick=closeDet;$('#detClaude').onclick=readWithClaude;
 function drawDet(){for(const[i,it]of det.items.entries()){const a=w2s([it.bb[0],it.bb[3]]),b=w2s([it.bb[2],it.bb[1]]),c=KHEX[it.k]||KHEX.dim,hv=i===detHover;
   ctx.setLineDash(it.on?[]:[4,3]);ctx.strokeStyle=c;ctx.lineWidth=hv?3:1.5;ctx.globalAlpha=it.on||hv?1:.55;ctx.strokeRect(a[0]-3,a[1]-3,b[0]-a[0]+6,b[1]-a[1]+6);
   if(hv){ctx.fillStyle=c+'33';ctx.fillRect(a[0]-3,a[1]-3,b[0]-a[0]+6,b[1]-a[1]+6)}ctx.globalAlpha=1}ctx.setLineDash([])}
@@ -1096,7 +1138,8 @@ $('#bAuto').onclick=async()=>{if(!dw)return toast('Open the master drawing first
  const L=c?textLines(c.items,c.img.width,c.img.height):[];det={c,lines:L,gt:genTol(L.map(l=>l.s).join('\n')),items:[],how:''};
  if(c){det.items=finishItems(L.length?ruleDetect(L,c.img.width,c.img.height):[]);det.how=L.length?'Read from the PDF text':'This PDF has no readable text (outlined or scanned)'}
  else{det.items=finishItems(calloutsFromEnts().map(o=>({s:o.s,k:o.dim?'dim':classify(o.s),bb:o.bb,h:o.h,src:'dxf'})).filter(o=>o.k));det.how='Read from the drawing text and dimensions'}
- $('#detDlg').hidden=false;renderDet();if(c&&!L.length&&sample)readWithClaude()};
+ $('#detDlg').hidden=false;renderDet();
+ if(c&&!L.length&&sample){if(handoff?.active())$('#detInfo').textContent+=' Press "Read print with Claude" to have Claude read it in a new tab.';else readWithClaude()}};
 $('#detOk').onclick=()=>{const cand=det.items.filter(i=>i.on);if(!cand.length)return toast('Nothing ticked');
  const xs=cand.map(c=>(c.bb[0]+c.bb[2])/2),ys=cand.map(c=>(c.bb[1]+c.bb[3])/2),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
  const ang=c=>{const a=Math.atan2((c.bb[1]+c.bb[3])/2-cy,(c.bb[0]+c.bb[2])/2-cx)/D2R;return(135-a+360)%360};
