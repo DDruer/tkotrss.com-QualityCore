@@ -279,6 +279,28 @@ mark { background: #fff1a8; }
 @media (max-width: 480px) { .brand { font-size: 0; gap: 0; } .brand img { width: 30px; height: 30px; } }
 @media (max-width: 820px) and (prefers-reduced-motion: reduce) { .side { transition: none; } }
 
+/* ---------- hide / resize the menu and top bar (QCPanels) ---------- */
+.topbar { position: relative; }
+.pgrip { position: absolute; z-index: 20; display: flex; pointer-events: none; }
+.pgrip.rs { pointer-events: auto; touch-action: none; cursor: col-resize; }
+.pgrip.e-right { right: 0; top: 0; bottom: 0; width: 7px; align-items: center; justify-content: flex-end; }
+.pgrip.e-bottom { bottom: 0; left: 0; right: 0; height: 7px; align-items: flex-end; justify-content: center; }
+.pgrip.rs:hover, .pgrip.drag { background: rgba(31, 111, 178, .28); }
+.pgbtn { pointer-events: auto; flex: none; min-height: 0; padding: 0; font-size: 11px; line-height: 1; border-radius: 4px; color: var(--muted); background: #fff; opacity: .85; justify-content: center; }
+.e-right .pgbtn { width: 14px; height: 36px; } .e-bottom .pgbtn { width: 40px; height: 11px; font-size: 9px; }
+.pgbtn:hover { opacity: 1; color: var(--pri); border-color: var(--pri); background: #fff; }
+html.pdrag, html.pdrag * { user-select: none; } html.pdx, html.pdx * { cursor: col-resize !important; }
+html.pdrag iframe { pointer-events: none; }
+@media (min-width: 821px) {
+  .shell { grid-template-columns: var(--navW, 248px) minmax(0, 1fr); grid-template-rows: var(--topH, 54px) minmax(0, 1fr); }
+  .shell > .topbar { grid-column: 1 / 3; grid-row: 1; } .shell > .side { grid-column: 1; grid-row: 2; } .shell > .main { grid-column: 2; grid-row: 2; }
+  .shell > .navgrip { position: relative; grid-column: 1; grid-row: 2; justify-self: end; }
+  .pcol > :not(.pgrip) { display: none !important; } .pcol { padding: 0 !important; overflow: hidden !important; font-size: 0 !important; }
+  .pgrip.col { inset: 0; width: auto; height: auto; justify-content: center; align-items: center; pointer-events: auto; cursor: pointer; }
+  .pgrip.col.rs { cursor: col-resize; } .shell > .navgrip.col { justify-self: stretch; }
+}
+@media (max-width: 820px) { .pgrip { display: none; } }
+
 #qcweb-btn { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); z-index: 900; background: #fff; border: 1px solid var(--line, #d5dde6);
   border-radius: 20px; padding: 7px 14px; font: inherit; font-size: 13px; color: var(--text, #1f2a37); cursor: pointer;
   box-shadow: 0 2px 8px rgba(20, 40, 70, .12); }
@@ -367,6 +389,50 @@ a.dc-no{font-weight:700;color:#0067b8;text-decoration:underline;white-space:nowr
 @media print{.dc-bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head><body>
+<script>/* Panels: every menu / side panel can be hidden (small arrow button on its edge) and resized (drag its edge line;
+   double-click the line to go back to the normal size). Sizes are remembered in this browser. */
+window.QCPanels=function(page){
+ const KEY='qc_panels_'+page;let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){st={}}
+ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+ const ARW={right:['‹','›'],left:['›','‹'],bottom:['▴','▾'],top:['▾','▴']};
+ const reg={};
+ function add(o){
+  const el=o.el;if(!el)return null;
+  if(reg[o.id]&&reg[o.id].el===el&&reg[o.id].g.isConnected)return reg[o.id];
+  const s=st[o.id]||(st[o.id]={});
+  const g=document.createElement('div');g.className='pgrip e-'+o.edge+(o.set?' rs':'')+' p-'+(o.pos||'mid')+(o.cls?' '+o.cls:'');
+  const b=document.createElement('button');b.type='button';b.className='pgbtn';g.append(b);
+  (o.into||el).append(g);el.classList.add('pnl');
+  const horiz=o.edge==='left'||o.edge==='right',sign=(o.edge==='right'||o.edge==='bottom')?1:-1;
+  const lim=w=>Math.round(Math.max(o.min,Math.min(typeof o.max==='function'?o.max():o.max,w)));
+  const apply=()=>{const c=!!s.c,lb=(c?'Show ':'Hide ')+o.label;
+   el.classList.toggle('pcol',c);g.classList.toggle('col',c);b.textContent=ARW[o.edge][c?1:0];
+   b.title=lb+(o.set?' · or drag this edge to resize (double-click the edge for normal size)':'');
+   b.setAttribute('aria-label',lb);b.setAttribute('aria-expanded',String(!c));
+   if(o.toggle)o.toggle(c);if(o.set)o.set(c?null:(s.w?lim(s.w):o.def),!s.w)};
+  const flip=v=>{s.c=v;apply();save()};
+  b.addEventListener('click',e=>{e.stopPropagation();flip(!s.c)});
+  g.addEventListener('click',e=>{if(e.target!==b&&s.c&&!o.set)flip(false)});
+  if(o.set){
+   b.addEventListener('keydown',e=>{const d=(horiz?{ArrowRight:1,ArrowLeft:-1}:{ArrowDown:1,ArrowUp:-1})[e.key];if(!d)return;
+    e.preventDefault();s.c=false;s.w=lim((s.w||o.def)+d*sign*20);apply();save()});
+   g.addEventListener('pointerdown',e=>{if(e.target===b||e.button!==0)return;e.preventDefault();
+    const p0=horiz?e.clientX:e.clientY,w0=s.c?0:(s.w||o.def),root=document.documentElement;let moved=false;
+    try{g.setPointerCapture(e.pointerId)}catch(x){}g.classList.add('drag');root.classList.add('pdrag',horiz?'pdx':'pdy');
+    const mv=ev=>{const w=w0+sign*((horiz?ev.clientX:ev.clientY)-p0);if(!moved&&Math.abs(w-w0)<3)return;moved=true;
+     if(w<o.min/2){if(!s.c){s.c=true;apply()}}else{s.c=false;s.w=lim(w);apply()}};
+    const up=()=>{g.classList.remove('drag');root.classList.remove('pdrag','pdx','pdy');
+     g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);
+     if(moved)save();else if(s.c)flip(false)};
+    g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up)});
+   g.addEventListener('dblclick',e=>{if(e.target===b)return;delete s.w;flip(false)});
+  }
+  apply();
+  return reg[o.id]={el,g,open(){if(s.c)flip(false)}};
+ }
+ return{add,open:id=>{if(reg[id])reg[id].open()}};
+};
+</script>
 <div id="app"><div class="boot">Loading QualityCore&hellip;</div></div>
 <div id="print-area"></div>
 <div id="toasts" aria-live="polite"></div>
@@ -2188,6 +2254,11 @@ for n in os.listdir('/data'):
       <nav class="side" id="side">${side.join('')}</nav>
       <main class="main" id="main"></main></div>`;
     const shell = $('.shell');
+    // the left menu and the top bar can be hidden (arrow on their edge) and the menu resized (drag its right edge)
+    const NP = QC.navPanels || (QC.navPanels = window.QCPanels('main'));
+    NP.add({ id: 'top', el: $('.topbar'), edge: 'bottom', label: 'top bar', toggle: c => shell.style.setProperty('--topH', c ? '14px' : '54px') });
+    NP.add({ id: 'nav', el: $('#side'), into: shell, cls: 'navgrip', edge: 'right', label: 'menu', min: 170, max: () => Math.max(260, innerWidth * 0.5), def: 248,
+      set: w => shell.style.setProperty('--navW', w == null ? '14px' : w + 'px') });
     $('#menubtn').onclick = e => { e.stopPropagation(); const o = shell.classList.toggle('navopen'); $('#menubtn').setAttribute('aria-expanded', o); };
     $('#side').addEventListener('click', e => { if (e.target.closest('a')) shell.classList.remove('navopen'); });
     $('#main').addEventListener('click', () => shell.classList.remove('navopen'));

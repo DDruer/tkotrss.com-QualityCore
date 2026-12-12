@@ -21,7 +21,7 @@ button{background:var(--panel);border:1px solid var(--line);border-radius:6px;pa
 button:hover{border-color:var(--dim)}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 select,input[type=text],input[type=number],textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-height:32px}
-.app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-columns:52px minmax(0,1fr) 300px;height:100vh}
+.app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-columns:var(--railW,52px) minmax(0,1fr) var(--sideW,300px);height:100vh}
 .top{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
 .top h1{font-size:15px;font-weight:600;margin:0 8px 0 2px;white-space:nowrap}
 .top .sp{flex:1}
@@ -30,7 +30,8 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 .snaps{grid-column:1/-1;display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:13px;color:var(--dim)}
 .snaps button{min-height:28px;padding:3px 9px;font-size:12.5px}
 .snaps input{width:64px;min-height:28px}
-.rail{display:flex;flex-direction:column;gap:4px;padding:6px;border-right:1px solid var(--line);background:var(--panel);overflow:auto}
+.railw{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+.rail{flex:1;min-height:0;display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:6px;overflow:auto}
 .rail button{width:40px;height:40px;padding:0;display:grid;place-items:center}
 .rail svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
 .stage{position:relative;background:var(--cv);overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
@@ -55,7 +56,7 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 .msg{padding:8px 10px;border-radius:8px;background:var(--bg);white-space:pre-wrap;font-size:13px}
 .msg.me{border-left:3px solid var(--acc)}.msg.act{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--dim)}
 .cmd{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;padding:6px 10px;border-top:1px solid var(--line);background:var(--panel);font-family:"IBM Plex Mono",monospace;font-size:12.5px}
-.hist{max-height:54px;overflow:auto;color:var(--dim)}
+.hist{height:var(--cmdH,auto);max-height:var(--cmdH,54px);overflow:auto;color:var(--dim)}
 .cl{display:flex;gap:8px;align-items:center}
 .cl b{color:var(--acc);font-weight:500;white-space:nowrap}
 .cl input{flex:1;font-family:inherit;min-height:30px}
@@ -68,7 +69,7 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 .vh{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:2;flex-wrap:wrap}
 .vh h2{margin:0 8px 0 0;font-size:17px}
 .vb{padding:16px;max-width:1240px;margin:0 auto}
-.pv{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:16px;align-items:start}
+.pv{display:grid;grid-template-columns:var(--treeW,380px) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:820px){.pv{grid-template-columns:minmax(0,1fr)}}
 .tree{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 0;font-size:14px}
 .tn{display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:pointer;min-height:34px;border-left:3px solid transparent}
@@ -101,6 +102,31 @@ input[type=color]{width:36px;height:28px;padding:0 2px;border:1px solid var(--li
 textarea{width:100%;min-height:70px;resize:vertical}
 @media(max-width:820px){.app{grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto 58vh auto minmax(220px,1fr)}
  .side{grid-column:1/-1;grid-row:5;border-left:0;border-top:1px solid var(--line)}.cmd{grid-row:4}}
+/* hide / resize panels (see QCPanels) */
+.top,.snaps,.railw,.app>aside.side,.cmd,.pv>div:first-child{position:relative}
+.pgrip{position:absolute;z-index:5;display:flex;pointer-events:none}
+.pgrip.rs{pointer-events:auto;touch-action:none}
+.pgrip.e-left{left:0;top:0;bottom:0;width:7px;align-items:center;justify-content:flex-start}
+.pgrip.e-right{right:0;top:0;bottom:0;width:7px;align-items:center;justify-content:flex-end}
+.pgrip.e-top{top:0;left:0;right:0;height:7px;align-items:flex-start;justify-content:center}
+.pgrip.e-bottom{bottom:0;left:0;right:0;height:7px;align-items:flex-end;justify-content:center}
+.pgrip.p-end{justify-content:flex-end;padding-right:4px}
+.pgrip.rs.e-left,.pgrip.rs.e-right{cursor:col-resize}.pgrip.rs.e-top,.pgrip.rs.e-bottom{cursor:row-resize}
+.pgrip.rs:hover,.pgrip.drag{background:color-mix(in srgb,var(--acc) 30%,transparent)}
+.pgbtn{pointer-events:auto;flex:none;min-height:0;padding:0;font-size:11px;line-height:1;border-radius:4px;color:var(--dim);background:var(--panel);opacity:.8;cursor:pointer}
+.e-left .pgbtn,.e-right .pgbtn{width:14px;height:36px}.e-top .pgbtn,.e-bottom .pgbtn{width:40px;height:12px;font-size:9px}
+.pgbtn:hover{opacity:1;color:var(--acc);border-color:var(--acc)}
+html.pdrag,html.pdrag *{user-select:none}html.pdx,html.pdx *{cursor:col-resize!important}html.pdy,html.pdy *{cursor:row-resize!important}
+html.pdrag iframe,html.pdrag canvas{pointer-events:none}
+@media(min-width:821px){
+ .pcol>:not(.pgrip){display:none!important}.pcol{padding:0!important;overflow:hidden!important;gap:0!important;font-size:0!important}
+ .pgrip.col{inset:0;width:auto;height:auto;padding:0;justify-content:center;align-items:center;pointer-events:auto;cursor:pointer}
+ .pgrip.col.rs.e-left,.pgrip.col.rs.e-right{cursor:col-resize}.pgrip.col.rs.e-top{cursor:row-resize}
+ .top.pcol,.snaps.pcol,.cmd.pcol{height:14px;min-height:14px;display:block}
+ .pv>.pcol{align-self:stretch;min-height:240px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+ #detDlg.pcol{border-radius:8px}
+}
+@media(max-width:820px){.pgrip{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -127,7 +153,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
   <select id="balKind"><option value="dim">Dimension (green)</option><option value="note">Note (red)</option><option value="hole">Hole Ø (teal)</option><option value="thread">Thread (cyan)</option><option value="gdt">GD&amp;T (purple)</option><option value="angle">Angle (lime)</option><option value="spec">Material / finish (brown)</option><option value="ref">Reference (grey)</option><option value="title">Title block (blue)</option><option value="int">Internal (orange)</option></select>
   <label title="Balloon colour">balloon <input type="color" id="balCol" value="#2fbf4f"></label><label title="Arrow / leader colour">arrow <input type="color" id="arrCol" value="#2fbf4f"></label>
  </div>
- <nav class="rail" id="rail" aria-label="Tools"></nav>
+ <div class="railw"><nav class="rail" id="rail" aria-label="Tools"></nav></div>
  <main class="stage" id="stage"><canvas id="cv" tabindex="0" aria-label="Drawing canvas"></canvas>
   <div class="empty" id="empty"><div><p>No drawing open yet.</p><p class="hint">Use <b>New</b>, <b>Open DXF</b> or <b>Library</b>, or ask the AI in the side panel.</p></div></div></main>
  <aside class="side">
@@ -177,6 +203,50 @@ textarea{width:100%;min-height:70px;resize:vertical}
  <div id="detList"></div>
  <div class="row" style="justify-content:flex-end"><button id="detNo">Cancel</button><button id="detOk" class="on">Place balloons</button></div></div>
 <div class="toast" id="toast"></div>
+<script>/* Panels: every menu / side panel can be hidden (small arrow button on its edge) and resized (drag its edge line;
+   double-click the line to go back to the normal size). Sizes are remembered in this browser. */
+window.QCPanels=function(page){
+ const KEY='qc_panels_'+page;let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){st={}}
+ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+ const ARW={right:['‹','›'],left:['›','‹'],bottom:['▴','▾'],top:['▾','▴']};
+ const reg={};
+ function add(o){
+  const el=o.el;if(!el)return null;
+  if(reg[o.id]&&reg[o.id].el===el&&reg[o.id].g.isConnected)return reg[o.id];
+  const s=st[o.id]||(st[o.id]={});
+  const g=document.createElement('div');g.className='pgrip e-'+o.edge+(o.set?' rs':'')+' p-'+(o.pos||'mid')+(o.cls?' '+o.cls:'');
+  const b=document.createElement('button');b.type='button';b.className='pgbtn';g.append(b);
+  (o.into||el).append(g);el.classList.add('pnl');
+  const horiz=o.edge==='left'||o.edge==='right',sign=(o.edge==='right'||o.edge==='bottom')?1:-1;
+  const lim=w=>Math.round(Math.max(o.min,Math.min(typeof o.max==='function'?o.max():o.max,w)));
+  const apply=()=>{const c=!!s.c,lb=(c?'Show ':'Hide ')+o.label;
+   el.classList.toggle('pcol',c);g.classList.toggle('col',c);b.textContent=ARW[o.edge][c?1:0];
+   b.title=lb+(o.set?' · or drag this edge to resize (double-click the edge for normal size)':'');
+   b.setAttribute('aria-label',lb);b.setAttribute('aria-expanded',String(!c));
+   if(o.toggle)o.toggle(c);if(o.set)o.set(c?null:(s.w?lim(s.w):o.def),!s.w)};
+  const flip=v=>{s.c=v;apply();save()};
+  b.addEventListener('click',e=>{e.stopPropagation();flip(!s.c)});
+  g.addEventListener('click',e=>{if(e.target!==b&&s.c&&!o.set)flip(false)});
+  if(o.set){
+   b.addEventListener('keydown',e=>{const d=(horiz?{ArrowRight:1,ArrowLeft:-1}:{ArrowDown:1,ArrowUp:-1})[e.key];if(!d)return;
+    e.preventDefault();s.c=false;s.w=lim((s.w||o.def)+d*sign*20);apply();save()});
+   g.addEventListener('pointerdown',e=>{if(e.target===b||e.button!==0)return;e.preventDefault();
+    const p0=horiz?e.clientX:e.clientY,w0=s.c?0:(s.w||o.def),root=document.documentElement;let moved=false;
+    try{g.setPointerCapture(e.pointerId)}catch(x){}g.classList.add('drag');root.classList.add('pdrag',horiz?'pdx':'pdy');
+    const mv=ev=>{const w=w0+sign*((horiz?ev.clientX:ev.clientY)-p0);if(!moved&&Math.abs(w-w0)<3)return;moved=true;
+     if(w<o.min/2){if(!s.c){s.c=true;apply()}}else{s.c=false;s.w=lim(w);apply()}};
+    const up=()=>{g.classList.remove('drag');root.classList.remove('pdrag','pdx','pdy');
+     g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);
+     if(moved)save();else if(s.c)flip(false)};
+    g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up)});
+   g.addEventListener('dblclick',e=>{if(e.target===b)return;delete s.w;flip(false)});
+  }
+  apply();
+  return reg[o.id]={el,g,open(){if(s.c)flip(false)}};
+ }
+ return{add,open:id=>{if(reg[id])reg[id].open()}};
+};
+</script>
 <script>/* Shop CAD 2D inside QualityCore: storage, uploads, downloads and the AI connector come from the
    QualityCore page around it, so everything uses the person's QualityCore sign-in and permissions. */
 (function () {
@@ -1138,7 +1208,7 @@ $('#bAuto').onclick=async()=>{if(!dw)return toast('Open the master drawing first
  const L=c?textLines(c.items,c.img.width,c.img.height):[];det={c,lines:L,gt:genTol(L.map(l=>l.s).join('\n')),items:[],how:''};
  if(c){det.items=finishItems(L.length?ruleDetect(L,c.img.width,c.img.height):[]);det.how=L.length?'Read from the PDF text':'This PDF has no readable text (outlined or scanned)'}
  else{det.items=finishItems(calloutsFromEnts().map(o=>({s:o.s,k:o.dim?'dim':classify(o.s),bb:o.bb,h:o.h,src:'dxf'})).filter(o=>o.k));det.how='Read from the drawing text and dimensions'}
- $('#detDlg').hidden=false;renderDet();
+ $('#detDlg').hidden=false;window.SCP?.open('det');renderDet();
  if(c&&!L.length&&sample){if(handoff?.active())$('#detInfo').textContent+=' Press "Read print with Claude" to have Claude read it in a new tab.';else readWithClaude()}};
 $('#detOk').onclick=()=>{const cand=det.items.filter(i=>i.on);if(!cand.length)return toast('Nothing ticked');
  const xs=cand.map(c=>(c.bb[0]+c.bb[2])/2),ys=cand.map(c=>(c.bb[1]+c.bb[3])/2),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
@@ -1243,6 +1313,15 @@ async function exportPIS(){const p=pisDocs[curPis],part=parts[p.part],D=DEPTS[p.
 $('#pisExport').onclick=async()=>{$('#pisExport').disabled=true;try{await exportPIS()}catch(e){toast('Export failed: '+(e?.message||e))}$('#pisExport').disabled=false};
 
 const ro=new ResizeObserver(resize);ro.observe($('#stage'));
+// menus and panels: hide with the arrow on their edge, resize by dragging the edge line
+const SCP=window.SCP=QCPanels('shopcad'),appEl=$('.app'),setv=(el,k,v)=>el.style.setProperty(k,v);
+SCP.add({id:'top',el:$('.top'),edge:'bottom',label:'top menu'});
+SCP.add({id:'snaps',el:$('.snaps'),edge:'bottom',pos:'end',label:'snap bar'});
+SCP.add({id:'rail',el:$('.railw'),edge:'right',label:'tool bar',min:52,max:240,def:52,set:w=>setv(appEl,'--railW',w==null?'14px':w+'px')});
+SCP.add({id:'side',el:$('.app>aside.side'),edge:'left',label:'side panel',min:220,max:()=>Math.max(260,innerWidth*0.6),def:300,set:w=>setv(appEl,'--sideW',w==null?'14px':w+'px')});
+SCP.add({id:'cmd',el:$('.cmd'),edge:'top',label:'command line',min:24,max:()=>Math.max(60,innerHeight*0.5),def:54,set:(w,d)=>d||w==null?appEl.style.removeProperty('--cmdH'):setv(appEl,'--cmdH',w+'px')});
+SCP.add({id:'tree',el:$('.pv>div'),edge:'right',label:'parts tree',min:240,max:()=>Math.max(300,innerWidth*0.7),def:380,set:w=>setv($('.pv'),'--treeW',w==null?'16px':w+'px')});
+SCP.add({id:'det',el:$('#detDlg'),edge:'left',label:'callouts panel',min:300,max:()=>Math.max(320,innerWidth-60),def:480,set:w=>{$('#detDlg').style.width=w==null?'16px':'min('+w+'px,94vw)'}});
 setTool('select');renderProps();renderParts();
 if(window.claude&&claude.use)initDb();else{setStat('Offline – local only','warn');localFallback()}
 }
