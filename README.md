@@ -49,3 +49,9 @@ AI assistant's settings (⚙).
 - Code: `api/qc_handoff.py` (jobs, `/api/claude/jobs`), tools in `api/qc_mcp.py`, page side `QC.claudeJob` in
   `qualitycore-web/index.html` and the `handoff` service in `qualitycore-web/shopcad/index.html`.
   Test: `python3 cloud/test_handoff.py`.
+
+## One-time clean-up of duplicate parts (Dec 2026)
+`api/qc_cleanup.py` removes the 17 empty duplicate part records left by the double import on 5 Dec 2026, the first
+time the production server starts after deploy (never on a preview, which shares the live database). It checks each record is still empty and unchanged first, takes a backup
+(Admin > Backups, "before-duplicate-cleanup"), and writes every removed record in full to the audit trail.
+Result: setting `cleanup_duplicate_parts_2026_12_v2`. Test: `python3 cloud/test_cleanup.py`.

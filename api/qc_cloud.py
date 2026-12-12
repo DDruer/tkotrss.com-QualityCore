@@ -10,6 +10,7 @@ import builtins
 import hashlib
 import io
 import json
+import traceback
 import os
 import re
 import sqlite3
@@ -422,6 +423,11 @@ def setup(html_path=None, conn_factory=None):
         if not have or json.loads(have[0]) != sig:
             S.init_db()
             c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', ('cloud_engine', json.dumps(sig)))
+        try:
+            import qc_cleanup
+            qc_cleanup.run(S)
+        except Exception:  # the site must still start even if the clean-up cannot run
+            traceback.print_exc()
         _state['S'] = S
         return S
 
