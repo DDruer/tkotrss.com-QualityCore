@@ -187,7 +187,7 @@ st, hd, _, _ = req('POST', '/mcp', {'jsonrpc': '2.0', 'method': 'notifications/i
 check(st == 202, 'notification answered with 202')
 st, j = rpc(tok, 'tools/list')
 names = [t['name'] for t in j['result']['tools']]
-check(len(names) == 21 and 'create_record' in names and 'edit_drawing' in names, 'tools/list: %s' % ', '.join(names))
+check(len(names) == 22 and 'attach_file' in names and 'create_record' in names and 'edit_drawing' in names, 'tools/list: %s' % ', '.join(names))
 
 err, r = tool(tok, 'list_modules')
 check(not err and any(m['module'] == 'pfmea' and m['access'] == 'delete/approve' for m in r['modules']), 'list_modules shows role access')
@@ -223,6 +223,52 @@ for t in ('check_part', 'get_dashboard', 'open_high_priority_actions', 'complian
     check(not err, t)
 err, r = tool(tok, 'create_record', {'module': 'psw', 'part_id': pid, 'fields': {'level': '3'}})
 check(err and 'already has' in r, 'one-per-part modules refuse a second record')
+
+# ---------------------------------------------------------------- attach_file (fake cloud storage that checks the signature)
+import hmac as _hmac  # noqa: E402
+from http.server import BaseHTTPRequestHandler  # noqa: E402
+STORE = {}
+
+
+class FakeBlob(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        b = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        msg = '|'.join(('put', b['module'], str(b['record_id']), b['filename'], str(b['size']), self.headers['X-QC-Ts']))
+        good = _hmac.new(b'test-key', msg.encode(), hashlib.sha256).hexdigest()
+        if not _hmac.compare_digest(good, self.headers.get('X-QC-Internal') or ''):
+            out, st = {'error': 'Please sign in.'}, 401
+        else:
+            out, st = {'url': 'http://127.0.0.1:%d/up/x' % FB.server_address[1], 'pathname': 'files/%s/%s' % ('a' * 24, b['filename'])}, 200
+        d = json.dumps(out).encode()
+        self.send_response(st); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d)
+
+    def do_PUT(self):
+        STORE['data'] = self.rfile.read(int(self.headers['Content-Length']))
+        self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers()
+
+
+FB = ThreadingHTTPServer(('127.0.0.1', 0), FakeBlob)
+threading.Thread(target=FB.serve_forever, daemon=True).start()
+err, r = tool(tok, 'attach_file', {'module': 'parts', 'record_id': pid, 'filename': 'a.dxf', 'content_base64': 'aGk='})
+check(err and 'cloud storage' in r, 'attach_file needs cloud storage')
+os.environ['QC_DB_TOKEN'] = 'test-key'
+os.environ['QC_BLOB_BASE'] = 'http://127.0.0.1:%d' % FB.server_address[1]
+err, r = tool(tok, 'attach_file', {'module': 'parts', 'record_id': pid, 'filename': 'a.dxf', 'content_base64': 'not base64!'})
+check(err and 'base64' in r, 'attach_file rejects bad base64')
+err, r = tool(tok, 'attach_file', {'module': 'parts', 'record_id': 999999, 'filename': 'a.dxf', 'content_base64': 'aGk='})
+check(err and 'not found' in r, 'attach_file needs an existing record')
+err, r = tool(tok, 'attach_file', {'module': 'parts', 'record_id': pid, 'filename': 'Blank print.pdf',
+                                   'content_base64': base64.b64encode(b'%PDF-1.4 test').decode()})
+check(not err and r['attached'] and STORE['data'] == b'%PDF-1.4 test', 'attach_file uploads the bytes (signed request)')
+os.environ.pop('QC_BLOB_BASE')
+err, r2 = tool(tok, 'get_record', {'module': 'parts', 'record_id': pid})
+check(not err and r2['_files'][0]['filename'] == 'Blank print.pdf' and r2['_files'][0]['uploaded_by'] == 'derek', 'attached file listed on the record')
+err, r2 = tool(tok, 'get_record_history', {'module': 'parts', 'record_id': pid})
+check(not err and any(x['action'] == 'attach' for x in r2['history']), 'attach logged in the audit trail')
+os.environ.pop('QC_DB_TOKEN')
 
 # ---------------------------------------------------------------- permissions and revocation
 _, vtok = connect('auditor', 'secret123')

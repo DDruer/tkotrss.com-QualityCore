@@ -5,7 +5,7 @@
 //   GET  /api/blob?op=get&id=<file id>                          -> redirect to the file (5 minutes)
 //   GET  /api/blob?op=raw&id=<file id>                          -> the file itself, same origin (Shop CAD)
 import { issueSignedToken, presignUrl, get as blobGet } from '@vercel/blob';
-import { timingSafeEqual, randomBytes } from 'node:crypto';
+import { timingSafeEqual, randomBytes, createHmac } from 'node:crypto';
 
 const MAX_BYTES = 30 * 1024 * 1024;
 
@@ -80,13 +80,23 @@ async function token(ops) {
   return t;
 }
 
+function internalOk(req, b) {
+  const key = dbToken(), sig = req.headers.get('x-qc-internal'), ts = Number(req.headers.get('x-qc-ts') || 0);
+  if (!key || !sig || !(Math.abs(Date.now() / 1000 - ts) < 300)) return false;
+  const msg = ['put', String(b.module || ''), String(b.record_id), String(b.filename || ''), String(b.size), String(req.headers.get('x-qc-ts'))].join('|');
+  return same(sig, createHmac('sha256', key).update(msg).digest('hex'));
+}
+
 export async function POST(req) {
   const url = new URL(req.url);
   if (url.searchParams.get('op') !== 'put') return json(404, { error: 'Not found' });
   let b;
   try { b = await req.json(); } catch (e) { return json(400, { error: 'Bad request' }); }
   const importing = process.env.QC_IMPORT_TOKEN && same(req.headers.get('x-import-token'), process.env.QC_IMPORT_TOKEN);
-  if (!importing) {
+  // the Claude connector (api/qc_mcp.py, attach_file) has already checked the person and their role; it signs the
+  // request with the key both functions share, for this one file, valid for 5 minutes
+  const internal = !importing && internalOk(req, b);
+  if (!importing && !internal) {
     const u = await signedInUser(req);
     if (!u) return json(401, { error: 'Please sign in.' });
     if (u.must_change) return json(403, { error: 'You must change your password first.' });

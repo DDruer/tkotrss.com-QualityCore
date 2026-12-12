@@ -31,8 +31,10 @@ import json
 import os
 import re
 import secrets
+import mimetypes
 import time
 import urllib.parse
+import urllib.request
 
 import qc_handoff
 import qc_mail
@@ -697,6 +699,15 @@ TOOL_DEFS = [
            'delete': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Entity ids to delete.'},
            'layers': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': True}}},
           ['drawing_id'], dict(_RW, destructiveHint=True)),
+    _tool('attach_file', 'Attach a file to a record',
+          'Attach a file (a print, a DXF, a PDF ...) to a QualityCore record, the same as the paperclip in QualityCore: '
+          'it goes to the record\'s attached files and the audit trail shows it under the signed-in person\'s name. '
+          'Give the module and record_id (for a part: module "parts" and the part\'s id), the file name and the file '
+          'content as base64. Up to 30 MB. Files are never replaced or deleted here.',
+          {'module': _MOD, 'record_id': {'type': 'integer'},
+           'filename': {'type': 'string', 'description': 'File name with extension, e.g. "WCCB0028291_AB_FLAT_BLANK.dxf".'},
+           'content_base64': {'type': 'string', 'description': 'The file content, base64-encoded.'}},
+          ['module', 'record_id', 'filename', 'content_base64'], _RW),
 ]
 
 
@@ -903,9 +914,85 @@ def _run(S, sess, h, name, a):
             return qc_mail.mark(S, uname, _int(a.get('email_id'), 'email_id'), bool(a.get('sent')), str(a.get('note') or ''))
         except ValueError as e:
             raise ToolError(str(e))
+    if name == 'attach_file':
+        return _attach_file(S, sess, h, uname, a)
     if name in ('get_drawing', 'edit_drawing'):
         return _drawing(S, sess, uname, name, a)
     raise ToolError('Unknown tool: %s' % name)
+
+
+MAX_FILE = 30 * 1024 * 1024
+_BLOB_PATH = re.compile(r'^files/[0-9a-f]{24}/[A-Za-z0-9._ -]{1,120}$')
+
+
+def _internal_key():
+    # the secret both QualityCore functions already share (the database token); api/blob.mjs checks the same value
+    for k in ('QC_DB_TOKEN', 'TURSO_AUTH_TOKEN', 'TURSO_TOKEN', 'LIBSQL_AUTH_TOKEN'):
+        v = (os.environ.get(k) or '').strip()
+        if v:
+            return v
+    return ''
+
+
+def _attach_file(S, sess, h, uname, a):
+    """The paperclip, for Claude: ask api/blob.mjs for a one-file upload link (signed with the shared key instead of a
+    browser session), put the bytes in private cloud storage, then record the file exactly like POST /api/files."""
+    mod = str(a.get('module') or '')
+    _need(S, sess, mod, 2)
+    rid = _int(a.get('record_id'), 'record_id')
+    if not S.db().execute('SELECT id FROM %s WHERE id=?' % S.tname(mod), (rid,)).fetchone():
+        raise ToolError('Record %s not found in %s.' % (rid, mod))
+    fn = re.sub(r'[^A-Za-z0-9._ -]+', '_', str(a.get('filename') or '')).strip()[:120]
+    if not fn or fn.startswith('.'):
+        raise ToolError('Give a file name, e.g. "print.pdf".')
+    try:
+        data = base64.b64decode(re.sub(r'\s+', '', str(a.get('content_base64') or '')), validate=True)
+    except (ValueError, TypeError):
+        raise ToolError('content_base64 is not valid base64.')
+    if not data:
+        raise ToolError('The file is empty.')
+    if len(data) > MAX_FILE:
+        raise ToolError('File too large (max 30 MB).')
+    key = _internal_key()
+    if not key:
+        raise ToolError('Attaching files needs QualityCore\'s cloud storage, which is not set up on this server.')
+    ts = str(int(time.time()))
+    sig = hmac.new(key.encode('utf-8'), '|'.join(('put', mod, str(rid), fn, str(len(data)), ts)).encode('utf-8'),
+                   hashlib.sha256).hexdigest()
+    body = json.dumps({'module': mod, 'record_id': rid, 'filename': fn, 'size': len(data)}).encode('utf-8')
+    blob_base = (os.environ.get('QC_BLOB_BASE') or '').strip().rstrip('/') or base_url(h)  # tests point it elsewhere
+    rq = urllib.request.Request(blob_base + '/api/blob?op=put', data=body, method='POST',
+                                headers={'Content-Type': 'application/json', 'X-QC-Internal': sig, 'X-QC-Ts': ts})
+    try:
+        with urllib.request.urlopen(rq, timeout=30) as r:
+            up = json.loads(r.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            msg = None
+        raise ToolError('Cloud storage refused the upload: %s' % (msg or e.code))
+    except (urllib.error.URLError, ValueError) as e:
+        raise ToolError('Could not reach cloud storage: %s' % e)
+    bp = str(up.get('pathname') or '')
+    if not up.get('url') or not _BLOB_PATH.match(bp):
+        raise ToolError('Cloud storage gave no upload link.')
+    mime = mimetypes.guess_type(fn)[0] or 'application/octet-stream'
+    try:
+        with urllib.request.urlopen(urllib.request.Request(up['url'], data=data, method='PUT',
+                                                           headers={'Content-Type': mime}), timeout=120) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        raise ToolError('Upload to cloud storage failed (%s).' % e.code)
+    except urllib.error.URLError as e:
+        raise ToolError('Upload to cloud storage failed: %s' % e)
+    stored = bp.split('/', 2)[2]
+    cur = S.db().execute('INSERT INTO files(module, record_id, filename, mime, size, path, uploaded_by, uploaded_at) '
+                         'VALUES(?,?,?,?,?,?,?,?)', (mod, rid, stored, mime, len(data), 'blob:' + bp, uname, S.now()))
+    S.write_audit(uname, 'attach', mod, rid, None, {'file': stored, 'via': SOURCE}, SOURCE)
+    fid = cur.lastrowid
+    return {'attached': True, 'module': mod, 'record_id': rid, 'file_id': fid, 'filename': stored, 'size': len(data),
+            'link': '%s/api/files/%s' % (base_url(h), fid)}
 
 
 _ENT_TYPES = ('line', 'circle', 'arc', 'poly', 'text', 'dim', 'bal')
