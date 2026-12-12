@@ -51,7 +51,10 @@ AI assistant's settings (⚙).
   Test: `python3 cloud/test_handoff.py`.
 
 ## One-time clean-up of duplicate parts (Dec 2026)
-`api/qc_cleanup.py` removes the 17 empty duplicate part records left by the double import on 5 Dec 2026, the first
-time the production server starts after deploy (never on a preview, which shares the live database). It checks each record is still empty and unchanged first, takes a backup
-(Admin > Backups, "before-duplicate-cleanup"), and writes every removed record in full to the audit trail.
-Result: setting `cleanup_duplicate_parts_2026_12_v2`. Test: `python3 cloud/test_cleanup.py`.
+`api/qc_cleanup.py` removes the 17 empty duplicate part records left by the double import on 5 Dec 2026. It runs
+once, on the first request the production site answers after deploy, never at start-up (the backup can take longer
+than a server may spend starting) and never on a preview (previews share the live database). It checks each record is
+still empty and unchanged, takes a backup (Admin > Backups, "before-duplicate-cleanup") and confirms the backup was
+saved before it removes anything, and writes every removed record in full to the audit trail. The result goes to the
+runtime log ("duplicate part clean-up: ...") and to setting `cleanup_duplicate_parts_2026_12_v3`. A "running" mark
+older than 15 minutes, left by a server that was stopped, is taken over. Test: `python3 cloud/test_cleanup.py`.
