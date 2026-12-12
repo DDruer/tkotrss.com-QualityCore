@@ -38,6 +38,7 @@ import urllib.request
 
 import qc_handoff
 import qc_mail
+import qc_company
 
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 SCOPE = 'qualitycore'
@@ -518,6 +519,9 @@ def _bearer_session(S, h):
     if not u:
         return None
     perms, admin = S.user_perms(u)
+    # Claude works in the company the person last opened in QualityCore
+    if qc_company.enter_user(S, u['id'], admin) is None:
+        raise S.ApiError(403, 'Your sign-in is not assigned to any company yet. Ask your QualityCore administrator to give you access.')
     return {'user': u, 'perms': perms, 'admin': admin}
 
 
