@@ -34,6 +34,8 @@ import secrets
 import time
 import urllib.parse
 
+import qc_handoff
+
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 SCOPE = 'qualitycore'
 SOURCE = 'Claude connector'          # shown in the audit trail's "from" column
@@ -576,7 +578,8 @@ INSTRUCTIONS = ('QualityCore is the company\'s APQP / PPAP / IATF 16949 / ISO 90
                 'hold records for one part and need part_id. Use list_modules to see what this user may read and edit, '
                 'describe_module for a module\'s fields, then list_records / get_record / create_record / update_record. '
                 'Changes are logged under the signed-in person\'s name. Deleting and approving records is done by people '
-                'in QualityCore itself.')
+                'in QualityCore itself. When a message names a "QualityCore Claude job", call get_claude_job with its '
+                'number and follow its instructions; finish with finish_claude_job so the answer shows in QualityCore.')
 
 _MOD = {'type': 'string', 'description': 'Module key, e.g. parts, pfmea, control_plan, ppap, ncr, eightd (see list_modules).'}
 _RO = {'readOnlyHint': True, 'openWorldHint': False}
@@ -644,6 +647,43 @@ TOOL_DEFS = [
            'fields': {'type': 'object', 'description': 'Field name -> new value.', 'additionalProperties': True},
            'version': {'type': 'integer', 'description': 'The record version you read (optional).'}},
           ['module', 'record_id', 'fields'], _RW),
+    # ---- Claude jobs: work a QualityCore page handed to Claude in the person's own Claude account (api/qc_handoff.py)
+    _tool('get_claude_job', 'Get a QualityCore Claude job',
+          'A task QualityCore handed to Claude (the person pressed a Claude button in QualityCore, which opened this '
+          'chat). Returns QualityCore\'s instructions for this kind of job, the person\'s task, the page context (part, '
+          'record, drawing ...) and how many pictures are attached. Follow the instructions, then call finish_claude_job.',
+          {'job_id': {'type': 'integer', 'description': 'The job number from the message, e.g. 12 for "job #12".'}}, ['job_id']),
+    _tool('list_claude_jobs', 'List waiting Claude jobs',
+          'The person\'s QualityCore Claude jobs that are still waiting for Claude, newest first. Use it when the person '
+          'mentions a QualityCore job without its number.'),
+    _tool('get_claude_job_image', 'Get a picture of a Claude job',
+          'One picture attached to a QualityCore Claude job (for example one section of a print), with a note saying '
+          'what to do with it.',
+          {'job_id': {'type': 'integer'}, 'index': {'type': 'integer', 'description': 'Picture number, from 0.'}},
+          ['job_id', 'index']),
+    _tool('finish_claude_job', 'Finish a Claude job',
+          'Hand the finished work back to QualityCore, where the person sees it on the page that asked. answer is plain '
+          'text for the person; result is structured data when the job\'s instructions ask for it. A job can be finished '
+          'once.',
+          {'job_id': {'type': 'integer'}, 'answer': {'type': 'string', 'description': 'Plain text shown to the person.'},
+           'result': {'type': 'object', 'description': 'Structured result, only when the instructions ask for one.',
+                      'additionalProperties': True}},
+          ['job_id', 'answer'], _RW),
+    _tool('get_drawing', 'Get a Shop CAD drawing',
+          'One QualityCore Shop CAD drawing: name, layers, every entity with its id, and the part and department it '
+          'belongs to. Units are millimetres.', {'drawing_id': {'type': 'string'}}, ['drawing_id']),
+    _tool('edit_drawing', 'Edit a Shop CAD drawing',
+          'Change a Shop CAD drawing in one step: add entities (omit id), update fields of entities by id, delete '
+          'entities by id, and create or change layers {name, col (ACI), on, lt: CONTINUOUS|DASHED|CENTER}. The person '
+          'sees the change in Shop CAD within seconds and can undo it there. Entity schema is in the Shop CAD job\'s '
+          'instructions.',
+          {'drawing_id': {'type': 'string'},
+           'add': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': True}},
+           'update': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': True},
+                      'description': 'Each item is {id, ...fields to set}.'},
+           'delete': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Entity ids to delete.'},
+           'layers': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': True}}},
+          ['drawing_id'], dict(_RW, destructiveHint=True)),
 ]
 
 
@@ -687,12 +727,19 @@ def _clean_fields(S, mod, fields):
 
 def call_tool(S, sess, h, name, a):
     try:
+        if name == 'get_claude_job_image':
+            a = a if isinstance(a, dict) else {}
+            mime, data, note = qc_handoff.image(S, sess['user']['username'], _int(a.get('job_id'), 'job_id'), _int(a.get('index'), 'index'))
+            return {'content': [{'type': 'text', 'text': note or 'Picture %s.' % a.get('index')},
+                                {'type': 'image', 'data': data, 'mimeType': mime}], 'isError': False}
         data = _run(S, sess, h, name, a if isinstance(a, dict) else {})
         return {'content': [{'type': 'text', 'text': json.dumps(data, default=str, ensure_ascii=False)}],
                 'structuredContent': data if isinstance(data, dict) else {'items': data}, 'isError': False}
     except ToolError as e:
         return {'content': [{'type': 'text', 'text': str(e)}], 'isError': True}
     except S.ApiError as e:
+        return {'content': [{'type': 'text', 'text': e.msg}], 'isError': True}
+    except qc_handoff.JobError as e:
         return {'content': [{'type': 'text', 'text': e.msg}], 'isError': True}
 
 
@@ -821,4 +868,96 @@ def _run(S, sess, h, name, a):
             S.update_char_from_study(st)
         r = S.db().execute('SELECT * FROM %s WHERE id=?' % S.tname(mod), (rid,)).fetchone()
         return {'updated': True, 'module': mod, 'version': ver, 'record': S.row_to_dict(mod, r, with_json=False)}
+    if name in ('get_claude_job', 'list_claude_jobs', 'finish_claude_job'):
+        qc_handoff.ensure_tables(S)
+        if name == 'list_claude_jobs':
+            return qc_handoff.list_waiting(S, uname)
+        jid = _int(a.get('job_id'), 'job_id')
+        if name == 'get_claude_job':
+            return qc_handoff.for_claude(S, uname, jid)
+        res = a.get('result')
+        if res is not None and not isinstance(res, dict):
+            raise ToolError('result must be an object.')
+        out = qc_handoff.finish(S, uname, jid, a.get('answer'), res)
+        S.write_audit(uname, 'claude job done', 'claude', jid, None, {}, SOURCE)
+        return out
+    if name in ('get_drawing', 'edit_drawing'):
+        return _drawing(S, sess, uname, name, a)
     raise ToolError('Unknown tool: %s' % name)
+
+
+_ENT_TYPES = ('line', 'circle', 'arc', 'poly', 'text', 'dim', 'bal')
+
+
+def _drawing(S, sess, uname, name, a):
+    did = str(a.get('drawing_id') or '')
+    if not re.match(r'^[A-Za-z0-9._-]{1,160}$', did):
+        raise ToolError('Give drawing_id as shown in the job context.')
+    db = S.db()
+    if name == 'get_drawing':
+        _need(S, sess, 'parts', 1)
+        r = db.execute("SELECT data FROM shopcad WHERE coll='drawings' AND id=?", (did,)).fetchone()
+        if not r:
+            raise ToolError('Drawing %s not found.' % did)
+        d = json.loads(r['data'] or '{}')
+        d.pop('tok', None)
+        und = d.pop('under', None)
+        if und:
+            d['underlay'] = 'The customer master print is shown under this drawing (not editable here).'
+        d['drawing_id'] = did
+        return d
+    _need(S, sess, 'parts', 2)
+    with S.WRITE_LOCK:
+        r = db.execute("SELECT data FROM shopcad WHERE coll='drawings' AND id=?", (did,)).fetchone()
+        if not r:
+            raise ToolError('Drawing %s not found.' % did)
+        d = json.loads(r['data'] or '{}')
+        ents, layers = d.get('ents') or [], d.get('layers') or []
+        have = {e.get('id') for e in ents}
+        added, changed, deleted = [], 0, 0
+        for l in a.get('layers') or []:
+            if not isinstance(l, dict) or not str(l.get('name') or '').strip():
+                raise ToolError('Every layer needs a name.')
+            x = next((y for y in layers if y.get('name') == l['name']), None)
+            if x:
+                x.update(l)
+            else:
+                layers.append(dict({'col': 7, 'on': True, 'lt': 'CONTINUOUS'}, **l))
+        for e in a.get('add') or []:
+            if not isinstance(e, dict) or e.get('t') not in _ENT_TYPES:
+                raise ToolError('Each entity to add needs t, one of %s.' % ', '.join(_ENT_TYPES))
+            e = dict(e)
+            e['id'] = secrets.token_hex(4)
+            while e['id'] in have:
+                e['id'] = secrets.token_hex(4)
+            have.add(e['id'])
+            e['l'] = str(e.get('l') or (layers[0]['name'] if layers else '0'))
+            if not any(y.get('name') == e['l'] for y in layers):
+                layers.append({'name': e['l'], 'col': 7, 'on': True, 'lt': 'CONTINUOUS'})
+            ents.append(e)
+            added.append(e['id'])
+        for u in a.get('update') or []:
+            if not isinstance(u, dict):
+                continue
+            x = next((y for y in ents if y.get('id') == u.get('id')), None)
+            if x:
+                x.update({k: v for k, v in u.items() if k != 'id'})
+                changed += 1
+        gone = {str(i) for i in (a.get('delete') or [])}
+        if gone:
+            before = len(ents)
+            ents = [e for e in ents if e.get('id') not in gone]
+            deleted = before - len(ents)
+        d['ents'], d['layers'] = ents, layers
+        d['tok'] = 'claude-' + secrets.token_hex(4)   # Shop CAD reloads the drawing when tok changes
+        d['at'] = int(time.time() * 1000)
+        txt = json.dumps(d)
+        if len(txt) > 3 * 1024 * 1024:
+            raise ToolError('The drawing would be over 3 MB.')
+        db.execute("INSERT OR REPLACE INTO shopcad(coll, id, data, updated, updated_by) VALUES('drawings',?,?,?,?)",
+                   (did, txt, time.time(), uname))
+        S.write_audit(uname, 'update', 'shopcad', None, None, {'what': 'drawings', 'id': did, 'name': d.get('name') or '',
+                                                             'added': len(added), 'changed': changed, 'deleted': deleted}, SOURCE)
+        db.commit()
+    return {'drawing_id': did, 'added_ids': added, 'changed': changed, 'deleted': deleted,
+            'entities': len(ents), 'shown_in_shop_cad': True}

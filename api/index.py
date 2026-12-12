@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qc_cloud  # noqa: E402
 import qc_mcp  # noqa: E402
+import qc_handoff  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -52,6 +53,8 @@ class handler(Base):
             return self._json(503, {'error': 'Database unavailable: %s' % e})
         try:
             if qc_mcp.handle(S, self, method):  # the Claude connector: /mcp, /oauth/..., /.well-known/oauth-...
+                return
+            if qc_handoff.handle(S, self, method):  # Claude jobs: work handed to Claude in the person's own account
                 return
             if self._blob_files(method):
                 return
