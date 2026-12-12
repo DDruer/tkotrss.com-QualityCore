@@ -15,6 +15,7 @@ import qc_cloud  # noqa: E402
 import qc_mcp  # noqa: E402
 import qc_handoff  # noqa: E402
 import qc_cleanup  # noqa: E402
+import qc_mail  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -61,6 +62,8 @@ class handler(Base):
                 return
             if qc_handoff.handle(S, self, method):  # Claude jobs: work handed to Claude in the person's own account
                 return
+            if qc_mail.handle(S, self, method):  # the "set your password" page linked from account emails
+                return
             if self._blob_files(method):
                 return
         except S.ApiError as e:
@@ -68,7 +71,9 @@ class handler(Base):
         except Exception as e:  # never a bare "Internal Server Error"
             traceback.print_exc()
             return self._json(500, {'error': 'Server error: %s: %s' % (type(e).__name__, e)})
-        return self.route(method)
+        snap = qc_mail.before(S, self, method)  # admin user changes -> account email in the outbox
+        self.route(method)
+        qc_mail.after(S, self, snap)
 
     def _blob_files(self, method):
         """Attachments live in Vercel Blob (api/blob.mjs hands out signed links). Here: record an uploaded file,

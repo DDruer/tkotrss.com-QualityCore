@@ -187,7 +187,7 @@ st, hd, _, _ = req('POST', '/mcp', {'jsonrpc': '2.0', 'method': 'notifications/i
 check(st == 202, 'notification answered with 202')
 st, j = rpc(tok, 'tools/list')
 names = [t['name'] for t in j['result']['tools']]
-check(len(names) == 19 and 'create_record' in names and 'edit_drawing' in names, 'tools/list: %s' % ', '.join(names))
+check(len(names) == 21 and 'create_record' in names and 'edit_drawing' in names, 'tools/list: %s' % ', '.join(names))
 
 err, r = tool(tok, 'list_modules')
 check(not err and any(m['module'] == 'pfmea' and m['access'] == 'delete/approve' for m in r['modules']), 'list_modules shows role access')
