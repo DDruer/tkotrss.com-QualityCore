@@ -80,3 +80,20 @@ older than 15 minutes, left by a server that was stopped, is taken over. Test: `
 - Sign-ins and roles are shared. Administrators can open every company; other people only the companies they are given.
   Someone added under Users is given the company the administrator is working in.
 - The Claude connector works in the company the person last opened.
+
+## Part Insp. Standard and Work Instructions sheets
+In a part's workbook, the **Part Insp. Standard** and **Work Instructions** tabs show one sheet per drawing, laid out like
+the shop's sample Part Inspection Standard (PIS-10066-F, `qualitycore-web/shopcad/PIS_template.docx`): work center, job
+header, the ballooned 2D drawing, the dimensional inspection log / instruction steps, the quality check section and the
+final lot disposition. Everything is edited in place and saved when you leave a box.
+- **Part / sub-part drawing** lists the Shop CAD master and operation prints of the part, of its sub-parts (Shop CAD part
+  numbers starting with the part number, e.g. 12345-01) and matching library drawings. "Whole part" holds lines not on a
+  drawing yet (for example lines from Sync from control plan).
+- **Balloon elements** lists the balloons on the chosen drawing (or the part's characteristics); ＋ Add to sheet adds one
+  or all, with limits, spec and gauge from the Characteristics tab. A control-plan line for the same balloon moves onto
+  the drawing instead of being copied.
+- Lines stay in `inspection_standard` / `work_instructions` (new fields: drawing, USL, LSL, Op/Dept, actual, pass/fail,
+  verified by; spec for work instructions). Each sheet's header and sign-off is a record in the new part register
+  `inspection_sheets`, which existing roles get with the same permission they have for Part Inspection Standard.
+- The drawing picture is drawn by Shop CAD (`window.SHOPCAD_RENDER` in `qualitycore-web/shopcad/index.html`), loaded
+  hidden in the page. ☰ Table view still lists every line of every drawing.
