@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qc_cloud  # noqa: E402
 import qc_mcp  # noqa: E402
 import qc_handoff  # noqa: E402
+import qc_cleanup  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -51,6 +52,10 @@ class handler(Base):
             S.db()  # make sure the per-thread connection exists
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
+        try:
+            qc_cleanup.maybe_run(S)  # one-time duplicate part clean-up; production only, logs its result
+        except Exception:  # never stops the request
+            traceback.print_exc()
         try:
             if qc_mcp.handle(S, self, method):  # the Claude connector: /mcp, /oauth/..., /.well-known/oauth-...
                 return

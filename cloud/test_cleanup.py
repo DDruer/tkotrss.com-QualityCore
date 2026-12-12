@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'api'))
@@ -24,8 +25,10 @@ def factory():
 S = qc_cloud.setup(os.path.join(ROOT, 'qualitycore-web', 'index.html'), factory)
 c = S.db()
 P = S.tname('parts')
-# an empty database: the start-up run finds nothing to do and writes no audit noise
-assert json.loads(c.execute('SELECT value FROM settings WHERE key=?', (qc_cleanup.KEY,)).fetchone()[0])['removed'] == []
+# start-up no longer runs it (the backup can outlast a server's start-up time)
+assert c.execute('SELECT COUNT(*) FROM settings WHERE key=?', (qc_cleanup.KEY,)).fetchone()[0] == 0
+# an empty database: the first request's run finds nothing to do and writes no audit noise
+assert qc_cleanup.run(S)['removed'] == []
 assert c.execute("SELECT COUNT(*) FROM audit WHERE username=?", (qc_cleanup.WHO,)).fetchone()[0] == 0
 
 # the 33 parts as they are in the shared database
@@ -52,6 +55,8 @@ c.execute('DELETE FROM settings WHERE key=?', (qc_cleanup.KEY,))
 assert qc_cleanup.run(S) is None
 assert c.execute('SELECT COUNT(*) FROM settings WHERE key=?', (qc_cleanup.KEY,)).fetchone()[0] == 0
 assert c.execute('SELECT COUNT(*) FROM %s' % P).fetchone()[0] == 33
+assert qc_cleanup.maybe_run(S) is None and c.execute('SELECT COUNT(*) FROM settings WHERE key=?', (qc_cleanup.KEY,)).fetchone()[0] == 0
+qc_cleanup._state.update(finished=False, next=0.0)
 os.environ['VERCEL_ENV'] = 'production'
 
 # no backup, no deletes (the cloud backup reads Turso results, so it fails against this local SQLite file)
@@ -61,9 +66,32 @@ assert res['removed'] == [] and res['error'].startswith('backup failed'), res
 assert c.execute('SELECT COUNT(*) FROM %s' % P).fetchone()[0] == 33
 c.execute('DELETE FROM audit')
 
-S.backup_now = lambda tag='auto': 'qualitycore_test_%s.db' % tag
+# a backup that reports success but cannot be found afterwards: still no deletes
+S.backup_now = lambda tag='auto': 'qualitycore_missing_%s.db' % tag
 c.execute('DELETE FROM settings WHERE key=?', (qc_cleanup.KEY,))
 res = qc_cleanup.run(S)
+assert res['removed'] == [] and 'not found' in res['error'], res
+assert c.execute('SELECT COUNT(*) FROM %s' % P).fetchone()[0] == 33
+c.execute('DELETE FROM audit')
+
+
+def good_backup(tag='auto'):
+    name = 'qualitycore_test_%s.db' % tag
+    with S.open(os.path.join(S.DATA, 'backups', name), 'wb') as fh:
+        fh.write(b'snapshot')
+    return name
+
+
+S.backup_now = good_backup
+# another server is on it right now: leave it alone
+c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
+          (qc_cleanup.KEY, json.dumps({'running': 'other', 'at': int(time.time())})))
+assert qc_cleanup.run(S) is None
+assert c.execute('SELECT COUNT(*) FROM %s' % P).fetchone()[0] == 33
+# a mark left by a server that was stopped mid-run (no time, as the first version wrote it): taken over
+c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (qc_cleanup.KEY, json.dumps({'running': 'stopped'})))
+qc_cleanup._state.update(finished=False, next=0.0)
+res = qc_cleanup.maybe_run(S)
 print(json.dumps(res, indent=1))
 assert sorted(res['removed']) == sorted(set(qc_cleanup.REMOVE) - {4, 5, 6}), res
 assert set(res['kept']) == {4, 5, 6}, res
@@ -75,6 +103,7 @@ assert c.execute("SELECT COUNT(*) FROM audit WHERE username=? AND action='delete
 assert c.execute("SELECT COUNT(*) FROM audit WHERE username=? AND action='delete skipped'", (qc_cleanup.WHO,)).fetchone()[0] == 3
 # runs once only
 assert qc_cleanup.run(S) is None
+assert qc_cleanup._state['finished'] and qc_cleanup.maybe_run(S) is None
 # a removed record can be put back with its id and fields
 assert qc_cleanup.restore_parts(S, [17]) == [17]
 r = dict(c.execute('SELECT * FROM %s WHERE id=17' % P).fetchone())

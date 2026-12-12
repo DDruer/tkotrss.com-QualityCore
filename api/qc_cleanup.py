@@ -9,14 +9,21 @@ Any id that no longer matches is left alone and the reason is written to the aud
 Safety: a full database backup ("..._before-duplicate-cleanup.db", under Admin > Backups) is taken first; if the
 backup fails nothing is removed. Each removed record is written in full to the audit trail, and
 `restore_parts(S, ids)` puts records back from it with their original ids.
-Runs once per database (settings key below), the first time the production server starts after this change is
-deployed. Preview deployments share the production database, so the clean-up never runs on a preview.
+Runs once per database (settings key below), on the first request the production site answers after this change is
+deployed (not at start-up: the backup can take longer than a server is allowed to start). Preview deployments share
+the production database, so the clean-up never runs on a preview. The result is written to the runtime log.
 """
 import json
 import os
 import secrets
+import threading
+import time
+import traceback
 
-KEY = 'cleanup_duplicate_parts_2026_12_v2'
+# v2 was left marked as running when its start-up run was cut off; v3 starts fresh
+KEY = 'cleanup_duplicate_parts_2026_12_v3'
+STALE = 15 * 60  # a 'running' mark older than this belongs to a server that was stopped, so it may be taken over
+RETRY = 5 * 60   # how often one server looks again while another one holds the job
 WHO = 'system (duplicate part clean-up)'
 
 # id: (part_no, rev, created_at, id of the record that is kept)
@@ -65,24 +72,68 @@ def _why_not(S, c, rid, expect):
     return None
 
 
-def run(S):
-    """Remove the duplicates once. Returns the result dict (also saved in settings), or None if not run."""
+def _loads(v):
+    try:
+        return json.loads(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def run(S, now=None):
+    """Remove the duplicates once. Returns the result dict (also saved in settings), or None if not run now."""
     if os.environ.get('VERCEL') and os.environ.get('VERCEL_ENV') != 'production':
         return None  # previews use the live database too; only the merged, production deploy may change it
     c = S.db()
-    if c.execute('SELECT 1 FROM settings WHERE key=?', (KEY,)).fetchone():
-        return None
-    token = secrets.token_hex(8)  # claim the job, so two server instances never run it together
-    c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (KEY, json.dumps({'running': token})))
-    if json.loads(c.execute('SELECT value FROM settings WHERE key=?', (KEY,)).fetchone()[0]) != {'running': token}:
+    now = int(now or time.time())
+    claim = json.dumps({'running': secrets.token_hex(8), 'at': now})
+    row = c.execute('SELECT value FROM settings WHERE key=?', (KEY,)).fetchone()
+    if row is None:  # claim the job, so two servers never run it together
+        c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (KEY, claim))
+    else:
+        old = _loads(row[0])
+        if not (isinstance(old, dict) and 'running' in old and now - int(old.get('at') or 0) > STALE):
+            return None  # already finished, or another server is on it now
+        c.execute('UPDATE settings SET value=? WHERE key=? AND value=?', (claim, KEY, row[0]))
+    c.commit()
+    if c.execute('SELECT value FROM settings WHERE key=?', (KEY,)).fetchone()[0] != claim:
         return None
     try:
         result = _run(S, c)
-    except Exception as e:  # saved, so it is not retried on every start; delete the setting to run it again
+    except Exception as e:  # saved, so it is not retried on every request; delete the setting to run it again
         result = {'error': '%s: %s' % (type(e).__name__, e)}
     c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (KEY, json.dumps(result)))
     c.commit()
     return result
+
+
+_lock = threading.Lock()
+_state = {'finished': False, 'next': 0.0}
+
+
+def maybe_run(S):
+    """Called on every request. Does the work at most once, and logs what it did."""
+    if _state['finished'] or time.time() < _state['next']:
+        return None
+    if not _lock.acquire(blocking=False):
+        return None  # this server is already on it in another request
+    try:
+        _state['next'] = time.time() + RETRY
+        try:
+            result = run(S)
+        except Exception:
+            traceback.print_exc()
+            return None
+        if result is not None:
+            print('duplicate part clean-up: ' + json.dumps(result, sort_keys=True), flush=True)
+        if os.environ.get('VERCEL') and os.environ.get('VERCEL_ENV') != 'production':
+            _state['finished'] = True
+        else:
+            row = S.db().execute('SELECT value FROM settings WHERE key=?', (KEY,)).fetchone()
+            done = row is not None and not (isinstance(_loads(row[0]), dict) and 'running' in _loads(row[0]))
+            _state['finished'] = done
+        return result
+    finally:
+        _lock.release()
 
 
 def _run(S, c):
@@ -97,7 +148,10 @@ def _run(S, c):
     if todo:
         try:
             result['backup'] = S.backup_now('before-duplicate-cleanup')
-        except Exception as e:  # no backup, no deletes
+            path = os.path.join(S.DATA, 'backups', result['backup'])
+            if not (S.os.path.exists(path) and S.os.path.getsize(path) > 0):
+                raise RuntimeError('the backup %s was not found after saving' % result['backup'])
+        except Exception as e:  # no confirmed backup, no deletes
             result['error'] = 'backup failed, nothing removed: %s' % e
             todo = {}
     for rid, expect in todo.items():
