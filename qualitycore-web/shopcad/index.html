@@ -1317,6 +1317,13 @@ SCP.add({id:'side',el:$('.app>aside.side'),edge:'left',label:'side panel',min:22
 SCP.add({id:'cmd',el:$('.cmd'),edge:'top',label:'command line',min:24,max:()=>Math.max(60,innerHeight*0.5),def:54,set:(w,d)=>d||w==null?appEl.style.removeProperty('--cmdH'):setv(appEl,'--cmdH',w+'px')});
 SCP.add({id:'tree',el:$('.pv>div'),edge:'right',label:'parts tree',min:240,max:()=>Math.max(300,innerWidth*0.7),def:380,set:w=>setv($('.pv'),'--treeW',w==null?'16px':w+'px')});
 SCP.add({id:'det',el:$('#detDlg'),edge:'left',label:'callouts panel',min:300,max:()=>Math.max(320,innerWidth-60),def:480,set:w=>{$('#detDlg').style.width=w==null?'16px':'min('+w+'px,94vw)'}});
+/* picture of one drawing for QualityCore's Part Insp. Standard / Work Instructions sheet (that page loads this one hidden) */
+window.SHOPCAD_RENDER=async(id,wpx)=>{const t0=Date.now();while(!drawings[id]&&Date.now()-t0<20000){if(dbh&&partsLoaded&&Date.now()-t0>6000)break;await new Promise(r=>setTimeout(r,250))}
+ let d=drawings[id]?.data;if(!d){try{const items=await (await fetch('library/index.json')).json();const it=items.find(x=>x.id===id);if(it)d=await (await fetch('library/'+it.file)).json()}catch{}}
+ if(!d||!d.ents||!d.ents.length)return null;
+ if(d.under&&parts[d.part]?.master?.asset){try{await getUnder(parts[d.part].master.asset,d.under.page||1)}catch{}}
+ const img=await drawingPNG(d,wpx||1600);const url=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(img.blob)});
+ return{url,w:img.w,h:img.h}};
 setTool('select');renderProps();renderParts();
 if(window.claude&&claude.use)initDb();else{setStat('Offline – local only','warn');localFallback()}
 }
