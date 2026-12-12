@@ -9,12 +9,14 @@ Any id that no longer matches is left alone and the reason is written to the aud
 Safety: a full database backup ("..._before-duplicate-cleanup.db", under Admin > Backups) is taken first; if the
 backup fails nothing is removed. Each removed record is written in full to the audit trail, and
 `restore_parts(S, ids)` puts records back from it with their original ids.
-Runs once per database (settings key below), the first time the server starts after this change is deployed.
+Runs once per database (settings key below), the first time the production server starts after this change is
+deployed. Preview deployments share the production database, so the clean-up never runs on a preview.
 """
 import json
+import os
 import secrets
 
-KEY = 'cleanup_duplicate_parts_2026_12'
+KEY = 'cleanup_duplicate_parts_2026_12_v2'
 WHO = 'system (duplicate part clean-up)'
 
 # id: (part_no, rev, created_at, id of the record that is kept)
@@ -64,7 +66,9 @@ def _why_not(S, c, rid, expect):
 
 
 def run(S):
-    """Remove the duplicates once. Returns the result dict (also saved in settings), or None if already run."""
+    """Remove the duplicates once. Returns the result dict (also saved in settings), or None if not run."""
+    if os.environ.get('VERCEL') and os.environ.get('VERCEL_ENV') != 'production':
+        return None  # previews use the live database too; only the merged, production deploy may change it
     c = S.db()
     if c.execute('SELECT 1 FROM settings WHERE key=?', (KEY,)).fetchone():
         return None

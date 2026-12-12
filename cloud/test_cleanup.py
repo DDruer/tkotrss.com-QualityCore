@@ -46,6 +46,14 @@ c.execute('INSERT INTO %s(part_id, version) VALUES(4, 1)' % S.tname('pfmea'))
 c.execute("INSERT INTO files(module, record_id, filename) VALUES('parts', 5, 'x.pdf')")
 c.execute("UPDATE %s SET version=2, updated_at='2026-12-12 09:00:00' WHERE id=6" % P)
 
+# a preview deployment shares the live database, so it must do nothing at all
+os.environ['VERCEL'], os.environ['VERCEL_ENV'] = '1', 'preview'
+c.execute('DELETE FROM settings WHERE key=?', (qc_cleanup.KEY,))
+assert qc_cleanup.run(S) is None
+assert c.execute('SELECT COUNT(*) FROM settings WHERE key=?', (qc_cleanup.KEY,)).fetchone()[0] == 0
+assert c.execute('SELECT COUNT(*) FROM %s' % P).fetchone()[0] == 33
+os.environ['VERCEL_ENV'] = 'production'
+
 # no backup, no deletes (the cloud backup reads Turso results, so it fails against this local SQLite file)
 c.execute('DELETE FROM settings WHERE key=?', (qc_cleanup.KEY,))
 res = qc_cleanup.run(S)
