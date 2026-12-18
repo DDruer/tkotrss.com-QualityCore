@@ -66,5 +66,44 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "tkotrss.com"
+        }
+      ],
+      "destination": "/site/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.tkotrss.com"
+        }
+      ],
+      "destination": "/site/",
+      "permanent": false
+    },
+    {
+      "source": "/recruitment",
+      "destination": "/site/recruitment.html",
+      "permanent": false
+    },
+    {
+      "source": "/software",
+      "destination": "/site/software.html",
+      "permanent": false
+    },
+    {
+      "source": "/contact",
+      "destination": "/site/#contact",
+      "permanent": false
+    }
   ]
 }

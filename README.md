@@ -97,3 +97,15 @@ final lot disposition. Everything is edited in place and saved when you leave a 
   `inspection_sheets`, which existing roles get with the same permission they have for Part Inspection Standard.
 - The drawing picture is drawn by Shop CAD (`window.SHOPCAD_RENDER` in `qualitycore-web/shopcad/index.html`), loaded
   hidden in the page. ☰ Table view still lists every line of every drawing.
+
+## Company website (tkotrss.com)
+- `site/` - the TKOT & RSS International website: home page built from the flyers with a section per department,
+  `recruitment.html`, `software.html` (QualityCore, under the Software menu) and `inbox.html` (website messages,
+  QualityCore administrators only). `_header.html`, `_contact.html` and `_footer.html` are put into every page by
+  `cloud/build.mjs`, which publishes the site at `/site/`.
+- On the tkotrss.com and www.tkotrss.com addresses, `/` goes to `/site/` (redirect in `vercel.json`), so the same
+  Vercel project serves the website and QualityCore. Add the domain to the Vercel project and point its DNS there.
+- Contact form: `POST /api/contact` (`api/qc_contact.py`) keeps each message in table `web_contacts` and puts one short
+  notice for ddruer@tkotrss.com in the account-email outbox (no visitor text in it). Spam guards: hidden field,
+  5 messages an hour per address, 40 in ten minutes overall, other sites' forms refused.
+  Test: `python3 cloud/test_contact.py`.

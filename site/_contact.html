@@ -1,0 +1,43 @@
+<section class="band contact" id="contact"><div class="wrap">
+  <div>
+    <div class="eyebrow">CONTACT US</div>
+    <h2>Tell us what you're looking for</h2>
+    <p>Send us a message and we'll get back to you within one business day with next steps or a custom quote. Training, audits, launch support, fractional departments, staffing or grants: one point of contact for all of it.</p>
+    <dl>
+      <dt>CALL OR TEXT</dt><dd><a href="tel:+12262805733">226-280-5733</a> (Derek Druer)</dd>
+      <dt>EMAIL</dt><dd><a href="mailto:DerekD@tkotrss.com">DerekD@tkotrss.com</a></dd>
+      <dt>OFFICE</dt><dd>13736 Riverside Dr E, Tecumseh, ON N8N 2M9</dd>
+      <dt>SERVING</dt><dd>The USA &amp; Canada, on-site and remote</dd>
+    </dl>
+  </div>
+  <form class="cf" id="contact-form" novalidate>
+    <h3 style="margin-bottom:14px">Send us a message</h3>
+    <div class="row">
+      <div class="f"><label for="cf-name">Name <span class="req">*</span></label><input id="cf-name" name="name" autocomplete="name" maxlength="120" required></div>
+      <div class="f"><label for="cf-company">Company</label><input id="cf-company" name="company" autocomplete="organization" maxlength="160"></div>
+    </div>
+    <div class="row">
+      <div class="f"><label for="cf-phone">Phone number <span class="req">*</span></label><input id="cf-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required></div>
+      <div class="f"><label for="cf-email">Email <span class="req">*</span></label><input id="cf-email" name="email" type="email" autocomplete="email" maxlength="200" required></div>
+    </div>
+    <div class="f"><label for="cf-dept">What are you looking for? <span class="req">*</span></label>
+      <select id="cf-dept" name="department" required>
+        <option value="">Choose one…</option>
+        <option>Quality &amp; IATF services</option>
+        <option>Training</option>
+        <option>Fractional financial services</option>
+        <option>HR and health &amp; safety</option>
+        <option>Environmental management</option>
+        <option>Staffing for my company</option>
+        <option>I'm looking for work</option>
+        <option>Grants &amp; funding</option>
+        <option>QualityCore software</option>
+        <option>Something else</option>
+      </select></div>
+    <div class="f"><label for="cf-msg">Tell us more <span class="req">*</span></label><textarea id="cf-msg" name="message" maxlength="4000" required placeholder="What do you need, where, and by when?"></textarea></div>
+    <div class="hp" aria-hidden="true"><label for="cf-web">Leave this empty</label><input id="cf-web" name="website" tabindex="-1" autocomplete="off"></div>
+    <button class="btn primary" type="submit">Send message</button>
+    <div id="cf-result" role="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:12px">We use your details only to answer your message. We never sell or share them.</p>
+  </form>
+</div></section>
