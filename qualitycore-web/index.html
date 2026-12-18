@@ -2257,6 +2257,11 @@ for n in os.listdir('/data'):
         items.push(`<a href="#/msa" data-r="/msa"><span class="ico">📈</span>Studies</a>`);
         items.push(`<a href="#/msa/new" data-r="/msa/new"><span class="ico">＋</span>New study</a>`);
       }
+      if (g === 'STANDARDS') {
+        if (QC.stdTabs().length) items.push(`<a href="#/standards" data-r="/standards"><span class="ico">✔</span>Standards &amp; Compliance</a>`);
+        if (items.length) side.push(`<div class="grp">${esc(label)}</div>` + items.join(''));
+        return;
+      }
       QC.meta.order.forEach(k => {
         const m = QC.meta.modules[k];
         if (m.group !== g || m.scope !== 'global' || ['parts', 'studies'].includes(k) || !QC.perm(k)) return;
@@ -2265,7 +2270,6 @@ for n in os.listdir('/data'):
       if (items.length) side.push(`<div class="grp">${esc(label)}</div>` + items.join(''));
     });
     side.push(`<div class="grp">Tools</div>
-      <a href="#/compliance" data-r="/compliance"><span class="ico">✔</span>Compliance matrix</a>
       <a href="#/ai" data-r="/ai"><span class="ico">✨</span>AI assistant &amp; library</a>
       <a href="#/help" data-r="/help"><span class="ico">?</span>Help manual</a>`);
     if (me.admin) side.push(`<div class="grp">Administration</div>
@@ -2413,10 +2417,16 @@ for n in os.listdir('/data'):
     QC.modal('Skills matrix (flexibility chart)', html, [{ label: 'Print', onClick: () => { QC.printHtml(`<div class="printdoc">${QC.printHeader('Skills matrix')}${html}</div>`); return false; } }, { label: 'Close', value: null }], { wide: true });
   };
 
-  /* ------------------------------------------------------------ compliance */
-  QC.addRoute(/^\/compliance$/, async main => {
-    main.innerHTML = QC.page('Compliance matrix', 'Where each requirement of IATF 16949, ISO 9001, ISO 14001, ISO 45001 and the AIAG core tools is covered in QualityCore, and whether records exist yet.',
-      '<button id="cpr">🖨 Print</button>') + '<div class="card"><div class="toolbar"><input class="search" id="cq" placeholder="Filter clause or module…"><select id="cs" style="width:220px"><option value="">All standards</option></select></div><div id="ct"></div></div>' +
+  /* ------------------------------------------------------------ standards & compliance (one module) */
+  QC.stdTabs = () => [
+    ['register', 'Standards & Certifications', 'std_register'],
+    ['checklist', 'Requirements checklist', 'std_requirements'],
+    ['matrix', 'Compliance matrix', null],
+    ['customers', 'Customer CSRs', 'csr_profiles'],
+    ['legal', 'Legal & regulatory', 'legal_register'],
+  ].filter(t => t[2] ? QC.meta.modules[t[2]] && QC.perm(t[2]) : true);
+  QC.complianceMatrix = async el => {
+    el.innerHTML = '<div class="card"><div class="toolbar"><input class="search" id="cq" placeholder="Filter clause or module…"><select id="cs" style="width:220px"><option value="">All standards</option></select><span class="grow"></span><button id="cpr">🖨 Print</button></div><div id="ct"></div></div>' +
       '<div class="warnbox small">This matrix shows where evidence is kept. Certification needs your own procedures, process interactions, records and effective implementation, verified by internal audits. Clause references follow ISO 9001:2015 / IATF 16949:2016 numbering; check them against your purchased copies of the 2026 editions as your registrar transitions.</div>';
     const rows = await QC.api('GET', 'compliance');
     const stds = [...new Set(rows.map(r => r.standard))];
@@ -2430,7 +2440,21 @@ for n in os.listdir('/data'):
     };
     $('#cq').oninput = draw; $('#cs').onchange = draw; draw();
     $('#cpr').onclick = () => QC.printHtml(`<div class="printdoc">${QC.printHeader('Compliance matrix')}${$('#ct').innerHTML}</div>`);
+  };
+  QC.addRoute(/^\/standards\/?(\w*)$/, async (main, tab) => {
+    const tabs = QC.stdTabs();
+    if (!tabs.length) throw new Error('You do not have access to Standards & Compliance');
+    const t = tabs.find(x => x[0] === tab) || tabs[0];
+    main.innerHTML = QC.page('Standards & Compliance', 'Every standard, certification, customer requirement and regulation in one place: pick the standards that apply, work the requirements checklist, and see where the evidence is kept.',
+      `<a class="btn" href="#/help/compliance">? How to use</a>`) +
+      `<div class="tabs" style="display:flex;gap:4px;flex-wrap:wrap;margin:0 0 10px">${tabs.map(x => `<a class="btn" href="#/standards/${x[0]}"${x === t ? ' style="background:var(--accent,#2f6fb5);border-color:var(--accent,#2f6fb5);color:#fff"' : ''}>${esc(x[1])}</a>`).join('')}</div><div id="g"></div>`;
+    if (!t[2]) return QC.complianceMatrix($('#g'));
+    const tools = [];
+    const prompts = (QC.meta.prompts || []).filter(p => p.module === t[2]);
+    if (prompts.length) tools.push({ label: '✨ AI prompt', onClick: () => QC.promptDialog(t[2], {}, null) });
+    await QC.grid($('#g'), t[2], { tools });
   });
+  QC.addRoute(/^\/compliance$/, () => { location.hash = '#/standards/matrix'; });
 
   /* ------------------------------------------------------------ AI page */
   QC.addRoute(/^\/ai$/, async main => {
