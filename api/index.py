@@ -17,6 +17,7 @@ import qc_handoff  # noqa: E402
 import qc_cleanup  # noqa: E402
 import qc_mail  # noqa: E402
 import qc_company  # noqa: E402
+import qc_contact  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -61,6 +62,12 @@ class handler(Base):
             S.db()  # make sure the per-thread connection exists
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
+        try:
+            if qc_contact.handle(S, self, method):  # the tkotrss.com contact form and its inbox (no company needed)
+                return
+        except Exception as e:  # never a bare "Internal Server Error"
+            traceback.print_exc()
+            return self._json(500, {'error': 'Server error: %s: %s' % (type(e).__name__, e)})
         try:
             qc_cleanup.maybe_run(S)  # one-time duplicate part clean-up; production only, logs its result
         except Exception:  # never stops the request

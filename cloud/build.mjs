@@ -72,4 +72,17 @@ for (const f of readdirSync(src)) {
 }
 // Shop CAD 2D (drawing editor, library drawings, PIS template) is served as its own page inside QualityCore
 cpSync(join(src, 'shopcad'), join(out, 'shopcad'), { recursive: true });
+// the company website (tkotrss.com): site/ -> cloud-dist/site, with the shared header, contact form and footer put in
+const siteSrc = join(root, 'site'), siteOut = join(out, 'site');
+mkdirSync(siteOut, { recursive: true });
+const part = n => readFileSync(join(siteSrc, '_' + n + '.html'), 'utf8');
+const parts = { header: part('header'), contact: part('contact'), footer: part('footer') };
+for (const f of readdirSync(siteSrc)) {
+  if (f.startsWith('_')) continue;
+  if (f.endsWith('.html')) {
+    const page = readFileSync(join(siteSrc, f), 'utf8').replace(/<!--#(header|contact|footer)-->/g, (m, n) => parts[n]);
+    if (/<!--#/.test(page)) throw new Error('website build: unknown part in ' + f);
+    writeFileSync(join(siteOut, f), page);
+  } else copyFileSync(join(siteSrc, f), join(siteOut, f));
+}
 console.log('QualityCore cloud site built: ' + Math.round(html.length / 1024) + ' KB');

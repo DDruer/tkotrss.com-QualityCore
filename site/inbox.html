@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Website messages | TKOT</title>
+<link rel="icon" href="/site/tkot-logo.png">
+<link rel="stylesheet" href="/site/styles.css">
+<style>
+.msgs{display:grid;gap:12px}.m{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px}
+.m.handled{opacity:.6}.m header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.m header b{font-size:18px;color:var(--navy)}.m .dept{background:var(--orange);color:var(--navy);font-weight:800;font-size:12px;border-radius:4px;padding:2px 8px}
+.m pre{white-space:pre-wrap;font:inherit;margin:10px 0;background:var(--soft);padding:10px;border-radius:8px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+</style>
+</head><body data-page="inbox">
+<!--#header-->
+<main class="band soft"><div class="wrap">
+  <h1>Website messages</h1>
+  <p class="small">Messages sent with the contact form on tkotrss.com. Only QualityCore administrators can see this page.</p>
+  <div class="tools"><label><input type="checkbox" id="show-handled"> Show handled messages</label><button class="btn dark" id="reload" type="button">Refresh</button><span id="count" class="small"></span></div>
+  <div id="state" class="note" hidden></div>
+  <div class="msgs" id="list"></div>
+</div></main>
+<!--#footer-->
+<script>
+{
+  let csrf = '', all = [];
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function state(t, html) { const s = $('#state'); s.hidden = !t; s.textContent = t || ''; if (html) { const a = el('a', '', 'Sign in to QualityCore'); a.href = '/'; s.append(' ', a); } }
+  async function load() {
+    state('Loading…');
+    try {
+      const me = await fetch('/api/me', { credentials: 'same-origin' });
+      if (me.ok) csrf = (await me.json()).csrf || '';
+      const r = await fetch('/api/contact/inbox', { credentials: 'same-origin' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { state(j.error || ('Could not load the messages (' + r.status + ').'), r.status === 401); return; }
+      all = j.messages || []; state(''); draw();
+    } catch (e) { state('Could not reach QualityCore: ' + e.message); }
+  }
+  function draw() {
+    const showH = $('#show-handled').checked, list = $('#list'); list.textContent = '';
+    const rows = all.filter(m => showH || m.status !== 'handled');
+    $('#count').textContent = all.filter(m => m.status !== 'handled').length + ' new · ' + all.length + ' in all';
+    if (!rows.length) list.append(el('p', 'small', 'No messages to show.'));
+    for (const m of rows) {
+      const box = el('article', 'm' + (m.status === 'handled' ? ' handled' : ''));
+      const hd = el('header'); hd.append(el('b', '', m.name), el('span', 'dept', m.department), el('span', 'small', m.created + (m.company ? ' · ' + m.company : '')));
+      const ct = el('p', ''); const mail = el('a', '', m.email); if (/^[^\s@<>"]+@[^\s@<>"]+$/.test(m.email)) mail.href = 'mailto:' + m.email;
+      const tel = el('a', '', m.phone); tel.href = 'tel:' + String(m.phone).replace(/[^\d+]/g, '');
+      ct.append(mail, ' · ', tel);
+      const btn = el('button', 'btn ' + (m.status === 'handled' ? 'ghost' : 'primary'), m.status === 'handled' ? 'Mark as new' : 'Mark handled');
+      btn.type = 'button'; btn.style.color = 'var(--navy)'; btn.style.borderColor = 'var(--line)';
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const r = await fetch('/api/contact/' + m.id, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF': csrf }, body: JSON.stringify({ status: m.status === 'handled' ? 'new' : 'handled' }) });
+        if (r.ok) load(); else { btn.disabled = false; alert((await r.json().catch(() => ({}))).error || 'Could not save.'); }
+      };
+      const foot = el('p', 'small', m.status === 'handled' && m.handled_by ? 'Handled by ' + m.handled_by + ' on ' + m.handled_at : '');
+      box.append(hd, ct, el('pre', '', m.message), btn, foot);
+      list.append(box);
+    }
+  }
+  $('#reload').onclick = load; $('#show-handled').onchange = draw; load();
+}
+</script>
+</body></html>
