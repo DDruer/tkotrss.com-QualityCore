@@ -4,12 +4,12 @@
   const money = n => '$' + n.toLocaleString('en-CA');
   // Prices per person, CAD. Core Tools: bundle $900 / 5 = $180; SPC, MSA, PPAP 20% off ($144); the $108 saved is split onto APQP and FMEA ($234).
   const C = [
-    { id: 'lead', g: 'iatf', name: 'IATF 16949:2016 Lead Auditor + Supplier Auditor Certification', meta: '5 days · class of 5–6', was: 2095, price: 1859, del: true },
-    { id: 'internal', g: 'iatf', name: 'IATF 16949:2016 Understanding & Internal Auditor Certification', meta: '4 days · class of 5–15', was: 1595, price: 1350, del: true },
-    { id: 'pfmea', g: 'iatf', name: 'AIAG & VDA Process FMEA', meta: '2 days · understanding and implementing with control plans', was: 1095, price: 935, del: true },
-    { id: 'rfmea', g: 'iatf', name: 'Reverse FMEA for Practitioners', meta: '1 day', was: 695, price: 592, del: true },
+    { id: 'lead', g: 'iatf', name: 'IATF 16949:2016 Lead Auditor + Supplier Auditor Certification', meta: '5 days · class of 5–6', was: 2095, price: 1965, del: true },
+    { id: 'internal', g: 'iatf', name: 'IATF 16949:2016 Understanding & Internal Auditor Certification', meta: '4 days · class of 5–15', was: 1595, price: 1495, del: true },
+    { id: 'pfmea', g: 'iatf', name: 'AIAG & VDA Process FMEA', meta: '2 days · understanding and implementing with control plans', was: 975, price: 915, del: true },
+    { id: 'rfmea', g: 'iatf', name: 'Reverse FMEA for Practitioners', meta: '1 day', was: 475, price: 445, del: true },
     { id: 'corein', g: 'iatf', name: 'Core Tools bundle, in person with your IATF or ISO course', meta: 'APQP, FMEA, SPC, MSA and PPAP · needs an IATF or ISO course in this order', price: 900, needs: ['lead', 'internal', 'pfmea', 'rfmea'] },
-    { id: 'bundle', g: 'core', name: 'Core Tools bundle: all 5 courses', meta: 'APQP, FMEA, SPC, MSA and PPAP · online', was: 995, price: 900, best: true },
+    { id: 'bundle', g: 'core', name: 'Core Tools bundle: all 5 courses', meta: 'APQP, FMEA, SPC, MSA and PPAP · online', price: 900, best: true },
     { id: 'apqp', g: 'core', name: 'APQP: Advanced Product Quality Planning', meta: 'Online', price: 234 },
     { id: 'fmea', g: 'core', name: 'FMEA: Failure Mode & Effects Analysis', meta: 'Online', price: 234 },
     { id: 'spc', g: 'core', name: 'SPC: Statistical Process Control', meta: 'Online', price: 144 },
