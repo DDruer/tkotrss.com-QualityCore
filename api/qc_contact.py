@@ -26,7 +26,7 @@ NOTIFY_TO = 'ddruer@tkotrss.com'
 ALLOWED_ORIGINS = {'tkotrss.com', 'www.tkotrss.com'}
 DEPARTMENTS = ['Quality & IATF services', 'Training', 'Fractional financial services', 'HR and health & safety',
                'Environmental management', 'Staffing for my company', "I'm looking for work", 'Grants & funding',
-               'QualityCore software', 'Free quality documents', 'FlexERP software', 'Tax & bookkeeping appointment', 'Software quote', 'Something else']
+               'QualityCore software', 'Free quality documents', 'FlexERP software', 'Tax & bookkeeping appointment', 'Appointment or quote request', 'Software quote', 'Something else']
 LIMITS = {'name': 120, 'company': 160, 'phone': 40, 'email': 200, 'message': 4000, 'page': 200}
 PER_IP_HOUR = 5          # messages one address may send in an hour
 ALL_TEN_MIN = 40         # messages everybody together may send in ten minutes (stops a flood)

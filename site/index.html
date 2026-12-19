@@ -16,7 +16,7 @@
     <div class="eyebrow">TKOT · Quality · Flex · Training</div>
     <h1>Welcome! Expert support, software and training from one friendly team</h1>
     <p class="lead">TKOT &amp; RSS International runs the departments you'd rather not staff full-time (bookkeeping, payroll, tax, HR, health &amp; safety, quality, environmental and grants) and gives you the software and training to keep them running, across the USA and Canada.</p>
-    <div class="btns"><a class="btn sun" href="#book">Book a tax or bookkeeping appointment</a><a class="btn ghost" href="#contact">Contact us</a></div>
+    <div class="btns"><a class="btn sun" href="#book">Book an appointment or get a quote</a><a class="btn ghost" href="#contact">Contact us</a></div>
     <div class="stats">
       <div><b>12–15%</b><span>below AIAG.org training prices</span></div>
       <div><b>18</b><span>PPAP elements, first-pass ready</span></div>
@@ -191,29 +191,48 @@
 <!-- ======================= BOOK AN APPOINTMENT ======================= -->
 <section class="band warm" id="book"><div class="wrap book">
   <aside>
-    <div class="eyebrow">Personal &amp; company taxes · bookkeeping</div>
-    <h2>Book an appointment</h2>
-    <p style="color:var(--muted)">Pick the service, ask for a time that suits you and tell us a little about your situation. We'll confirm your appointment by phone or email, usually within one business day.</p>
+    <div class="eyebrow">Every service we offer</div>
+    <h2>Book an appointment or request a quote</h2>
+    <p style="color:var(--muted)">Pick one or more services, choose whether you'd like to meet or just get a quote, and tell us a little about your situation. We'll reply by phone or email, usually within one business day.</p>
     <ol class="steps">
-      <li><div><b>Choose your service</b><small>Personal tax, company tax, bookkeeping or payroll</small></div></li>
-      <li><div><b>Request a time</b><small>In person, by phone or by video call</small></div></li>
+      <li><div><b>Choose your services</b><small>Tax, bookkeeping, HR, safety, quality, environmental, grants, training or software</small></div></li>
+      <li><div><b>Appointment or quote</b><small>Meet in person, by phone or video, or just get a price</small></div></li>
       <li><div><b>Fill in your information</b><small>So we're ready when we meet</small></div></li>
-      <li><div><b>We confirm</b><small>And tell you which papers to bring</small></div></li>
+      <li><div><b>We confirm</b><small>Your time or your quote, and anything to have ready</small></div></li>
     </ol>
     <p class="small" style="margin-top:10px">Prefer to call? <a href="tel:+12262805733">226-280-5733</a></p>
   </aside>
 
   <form class="cf" id="book-form" novalidate>
     <fieldset class="fs"><legend><span>1</span>What do you need help with? <em class="req" style="font-style:normal;color:#b4231a">*</em></legend>
+      <p class="small" style="margin:0 0 6px;font-weight:800;color:var(--deep)">Taxes &amp; financial</p>
       <div class="svcpick">
         <label><input type="checkbox" name="service" value="Personal tax return" data-show="info-personal"><b>Personal tax return</b><small>Individual or family returns, current or past years</small></label>
         <label><input type="checkbox" name="service" value="Company tax return" data-show="info-company"><b>Company tax return</b><small>Corporate year-end, T2 / 1120 and corporate documents</small></label>
         <label><input type="checkbox" name="service" value="Bookkeeping" data-show="info-books"><b>Bookkeeping</b><small>Monthly books, AP/AR, reconciliations, catch-up</small></label>
         <label><input type="checkbox" name="service" value="Payroll" data-show="info-books"><b>Payroll</b><small>Pay runs, remittances and year-end slips</small></label>
+        <label><input type="checkbox" name="service" value="Financial planning / business plan" data-show="info-general"><b>Planning &amp; business plans</b><small>Forecasting, cash flow, start-up support</small></label>
+      </div>
+      <p class="small" style="margin:12px 0 6px;font-weight:800;color:var(--deep)">Business services</p>
+      <div class="svcpick">
+        <label><input type="checkbox" name="service" value="HR management" data-show="info-general"><b>HR management</b><small>Policies, onboarding, performance, HR grants</small></label>
+        <label><input type="checkbox" name="service" value="Health &amp; safety" data-show="info-general"><b>Health &amp; safety</b><small>Programs, WHMIS, JHSC, incident investigation</small></label>
+        <label><input type="checkbox" name="service" value="Quality management / IATF" data-show="info-general"><b>Quality management</b><small>Quality department, IATF 16949 / ISO 9001</small></label>
+        <label><input type="checkbox" name="service" value="PPAP / APQP / launch" data-show="info-general"><b>PPAP, APQP &amp; launch</b><small>PPAP packages, control plans, IMDS</small></label>
+        <label><input type="checkbox" name="service" value="Audits / corrective action" data-show="info-general"><b>Audits &amp; corrective action</b><small>Internal, supplier and 8D support</small></label>
+        <label><input type="checkbox" name="service" value="Environmental / ISO 14001" data-show="info-general"><b>Environmental</b><small>ISO 14001, permits, regulatory reporting</small></label>
+        <label><input type="checkbox" name="service" value="Grants &amp; funding" data-show="info-general"><b>Grants &amp; funding</b><small>We find, apply and manage the reporting</small></label>
+        <label><input type="checkbox" name="service" value="Training" data-show="info-general"><b>Training</b><small>IATF, Core Tools, FMEA, safety, ISO courses</small></label>
+        <label><input type="checkbox" name="service" value="Software (QualityCore / FlexERP)" data-show="info-general"><b>Software</b><small>QualityCore or FlexERP, free for clients</small></label>
       </div>
     </fieldset>
 
-    <fieldset class="fs"><legend><span>2</span>Request a time</legend>
+    <fieldset class="fs"><legend><span>2</span>Appointment or quote?</legend>
+      <div class="svcpick" style="margin-bottom:10px">
+        <label><input type="radio" name="kind" value="Appointment" checked><b>Book an appointment</b><small>Request a time to meet</small></label>
+        <label><input type="radio" name="kind" value="Quote"><b>Just send me a quote</b><small>No meeting needed yet</small></label>
+      </div>
+      <div id="timebox">
       <div class="row">
         <div class="f"><label for="bk-date">Preferred date <span class="req">*</span></label><input id="bk-date" name="date" type="date" required></div>
         <div class="f"><label for="bk-time">Preferred time <span class="req">*</span></label>
@@ -223,6 +242,7 @@
         <div class="f"><label for="bk-date2">Second choice <span class="hint">(optional)</span></label><input id="bk-date2" name="date2" type="date"></div>
         <div class="f"><label for="bk-how">How would you like to meet? <span class="req">*</span></label>
           <select id="bk-how" name="how" required><option value="">Choose…</option><option>In person</option><option>Phone call</option><option>Video call</option></select></div>
+      </div>
       </div>
     </fieldset>
 
@@ -298,14 +318,29 @@
         </div>
       </div>
 
+      <div class="infobox" id="info-general" hidden><h4>About your business</h4>
+        <div class="row">
+          <div class="f"><label for="gn-industry">Industry</label><input id="gn-industry" name="gn_industry" maxlength="80" placeholder="e.g. automotive parts, food, construction"></div>
+          <div class="f"><label for="gn-emp">Employees</label><select id="gn-emp" name="gn_emp"><option value="">Choose…</option><option>1–9</option><option>10–49</option><option>50–99</option><option>100–499</option><option>500+</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="gn-region">Province or state</label><input id="gn-region" name="gn_region" maxlength="60" placeholder="e.g. Ontario"></div>
+          <div class="f"><label for="gn-when">When do you need help?</label><select id="gn-when" name="gn_when"><option value="">Choose…</option><option>Right away</option><option>Within a month</option><option>In 1–3 months</option><option>Just planning</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="gn-type">Type of help</label><select id="gn-type" name="gn_type"><option value="">Choose…</option><option>Ongoing (monthly) support</option><option>One-time project</option><option>Not sure yet</option></select></div>
+          <div class="f"><label for="gn-cert">Certifications or customers to meet</label><input id="gn-cert" name="gn_cert" maxlength="120" placeholder="e.g. IATF 16949, Ford, GM, Stellantis"></div>
+        </div>
+      </div>
+
       <div class="privacy"><b>Please don't type your SIN / SSN or bank account numbers here.</b> We'll collect those safely at your appointment.</div>
       <div class="f"><label for="bk-msg">Anything else we should know? <span class="hint">(optional)</span></label><textarea id="bk-msg" name="message" maxlength="1500" placeholder="Deadlines, CRA / IRS letters, questions…"></textarea></div>
     </fieldset>
 
     <div class="hp" aria-hidden="true"><label for="bk-web">Leave this empty</label><input id="bk-web" name="website" tabindex="-1" autocomplete="off"></div>
-    <button class="btn sun" type="submit">Request my appointment</button>
+    <button class="btn sun" type="submit" id="bk-submit">Request my appointment</button>
     <div class="result" role="status" aria-live="polite"></div>
-    <p class="small" style="margin-top:10px">This is a request, not a confirmed booking. We use your details only for your appointment and never sell or share them.</p>
+    <p class="small" style="margin-top:10px">This is a request, not a confirmed booking or a binding quote. We use your details only for your appointment and never sell or share them.</p>
   </form>
 </div></section>
 

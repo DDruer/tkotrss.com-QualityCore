@@ -62,13 +62,16 @@
     const pad = n => String(n).padStart(2, '0'), t = new Date();
     const today = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());
     book.querySelectorAll('input[type=date]').forEach(i => { i.min = today; });
-    const boxes = ['info-personal', 'info-company', 'info-books'];
+    const boxes = ['info-personal', 'info-company', 'info-books', 'info-general'];
     const sync = () => {
       const on = new Set([...book.querySelectorAll('input[name=service]:checked')].map(c => c.dataset.show));
       boxes.forEach(id => { $('#' + id).hidden = !on.has(id); });
       $('#info-none').hidden = on.size > 0;
+      const appt = (book.querySelector('input[name=kind]:checked') || {}).value !== 'Quote';
+      $('#timebox').hidden = !appt;
+      $('#bk-submit').textContent = appt ? 'Request my appointment' : 'Request my quote';
     };
-    book.addEventListener('change', e => { if (e.target.name === 'service') sync(); });
+    book.addEventListener('change', e => { if (e.target.name === 'service' || e.target.name === 'kind') sync(); });
     book.addEventListener('reset', () => setTimeout(sync, 0));
     sync();
     const labelOf = el => { const l = el.labels && el.labels[0]; if (!l) return el.name; const c = l.cloneNode(true); c.querySelectorAll('.hint,.req').forEach(x => x.remove()); return c.textContent.trim(); };
@@ -76,13 +79,15 @@
       e.preventDefault();
       send(book, (d, miss) => {
         if (!d.service) miss.push('the service you need');
-        if (!d.date) miss.push('a preferred date');
-        else if (d.date < today) miss.push('a date that is not in the past');
-        if (!d.time) miss.push('a preferred time');
-        if (!d.how) miss.push('how you would like to meet');
-        const lines = ['APPOINTMENT REQUEST', 'Service: ' + (d.service || ''),
-          'Preferred: ' + (d.date || '') + ', ' + (d.time || '') + (d.date2 ? ' (second choice ' + d.date2 + ')' : ''),
-          'Meet by: ' + (d.how || '')];
+        const appt = d.kind !== 'Quote';
+        if (appt) {
+          if (!d.date) miss.push('a preferred date');
+          else if (d.date < today) miss.push('a date that is not in the past');
+          if (!d.time) miss.push('a preferred time');
+          if (!d.how) miss.push('how you would like to meet');
+        }
+        const lines = [appt ? 'APPOINTMENT REQUEST' : 'QUOTE REQUEST', 'Services: ' + (d.service || '')];
+        if (appt) lines.push('Preferred: ' + (d.date || '') + ', ' + (d.time || '') + (d.date2 ? ' (second choice ' + d.date2 + ')' : ''), 'Meet by: ' + (d.how || ''));
         boxes.forEach(id => {
           const box = $('#' + id); if (box.hidden) return;
           lines.push('', box.querySelector('h4').textContent.toUpperCase());
@@ -91,8 +96,8 @@
           if (ticks.length) lines.push('Income: ' + ticks.join(', '));
         });
         if (d.message) lines.push('', 'Notes: ' + d.message);
-        return { department: 'Tax & bookkeeping appointment', message: lines.join('\n') };
-      }, 'appointment request');
+        return { department: 'Appointment or quote request', message: lines.join('\n') };
+      }, (book.querySelector('input[name=kind]:checked') || {}).value === 'Quote' ? 'quote request' : 'appointment request');
     });
   }
 
