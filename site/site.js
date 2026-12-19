@@ -1,52 +1,128 @@
-/* TKOT website: menu, Software drop-down and the contact form */
+/* TKOT website: fixed logo bar drop-downs, the contact form and the grant application request form */
 (function () {
   const $ = (s, el) => (el || document).querySelector(s);
   const page = document.body.dataset.page || 'home';
-  document.querySelectorAll('.nav [data-page]').forEach(a => { if (a.dataset.page === page) a.setAttribute('aria-current', 'page'); });
+  const progOf = { software: 'quality', recruitment: '' };
+  const cur = progOf[page];
+  if (cur) { const p = $('.prog[data-prog="' + cur + '"]'); if (p) p.setAttribute('aria-current', 'page'); }
 
   document.querySelectorAll('table.price').forEach(t => {   // labels for the stacked phone layout
     const heads = [...t.querySelectorAll('thead th')].map(th => th.textContent);
     t.querySelectorAll('tbody tr').forEach(tr => [...tr.cells].forEach((td, i) => { td.dataset.l = heads[i] || ''; }));
   });
-  const menuBtn = $('.menu-btn'), nav = $('#nav');
-  if (menuBtn) menuBtn.addEventListener('click', () => { const o = nav.classList.toggle('show'); menuBtn.setAttribute('aria-expanded', String(o)); });
-  document.querySelectorAll('.dd').forEach(dd => {
-    const b = dd.querySelector('button');
-    const set = o => { dd.classList.toggle('open', o); b.setAttribute('aria-expanded', String(o)); };
-    b.addEventListener('click', e => { e.stopPropagation(); set(!dd.classList.contains('open')); });
-    dd.addEventListener('keydown', e => { if (e.key === 'Escape') { set(false); b.focus(); } });
-    document.addEventListener('click', e => { if (!dd.contains(e.target)) set(false); });
-  });
-  nav && nav.addEventListener('click', e => { if (e.target.closest('a') && nav.classList.contains('show')) { nav.classList.remove('show'); menuBtn.setAttribute('aria-expanded', 'false'); } });
 
-  const form = $('#contact-form');
-  if (!form) return;
-  const sel = $('#cf-dept'), out = $('#cf-result');
-  const pick = v => { if (!v) return; for (const o of sel.options) if (o.text === v || o.value === v) { sel.value = o.value; return; } };
+  // logo bar: click (and hover on desktop, via CSS) opens a program's menu; one open at a time
+  const dds = [...document.querySelectorAll('.dd')];
+  const setOpen = (dd, o) => { dd.classList.toggle('open', o); dd.querySelector('button').setAttribute('aria-expanded', String(o)); };
+  dds.forEach(dd => {
+    const b = dd.querySelector('button');
+    b.addEventListener('click', e => { e.stopPropagation(); const o = !dd.classList.contains('open'); dds.forEach(x => setOpen(x, false)); setOpen(dd, o); });
+    dd.addEventListener('keydown', e => { if (e.key === 'Escape') { setOpen(dd, false); b.focus(); } });
+    dd.querySelectorAll('.dd-menu a').forEach(a => a.addEventListener('click', () => { setOpen(dd, false); b.blur(); }));
+  });
+  document.addEventListener('click', e => dds.forEach(dd => { if (!dd.contains(e.target)) setOpen(dd, false); }));
+
+  // forms
+  const sel = $('#cf-dept');
+  const pick = v => { if (!v || !sel) return; for (const o of sel.options) if (o.text === v || o.value === v) { sel.value = o.value; return; } };
   pick(document.body.dataset.defaultDept);
   document.querySelectorAll('[data-dept]').forEach(a => a.addEventListener('click', () => pick(a.dataset.dept)));
-  const show = (cls, text) => { out.className = 'msg ' + cls; out.textContent = text; };
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const d = Object.fromEntries(new FormData(form).entries());
-    for (const k in d) d[k] = String(d[k]).trim();
+
+  const send = async (form, build, what) => {
+    const out = form.querySelector('#cf-result, .result');
+    const show = (cls, text) => { out.className = (out.id ? '' : 'result ') + 'msg ' + cls; out.textContent = text; };
+    const fd = new FormData(form);
+    const d = {};
+    for (const [k, v] of fd.entries()) d[k] = d[k] ? d[k] + ', ' + String(v).trim() : String(v).trim();
     const miss = [];
     if (!d.name) miss.push('your name');
-    if (!/\d{7,}/.test(d.phone.replace(/\D/g, ''))) miss.push('a phone number');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) miss.push('a valid email');
-    if (!d.department) miss.push('what you are looking for');
-    if (!d.message) miss.push('a short message');
+    if (!/\d{7,}/.test((d.phone || '').replace(/\D/g, ''))) miss.push('a phone number');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email || '')) miss.push('a valid email');
+    const extra = build ? build(d, miss) : (!d.department && miss.push('what you are looking for'), !d.message && miss.push('a short message'), d);
     if (miss.length) { show('err', 'Please add ' + miss.join(', ') + '.'); return; }
-    d.page = location.pathname;
-    const btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
+    const body = { name: d.name, company: d.company || '', phone: d.phone, email: d.email, department: extra.department, message: extra.message, website: d.website || '', page: location.pathname };
+    const btn = form.querySelector('button[type=submit]'), label = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
     try {
-      const r = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+      const r = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       let j = {}; try { j = await r.json(); } catch (x) { }
       if (!r.ok) throw new Error(j.error || ('The message could not be sent (' + r.status + ').'));
       form.reset(); pick(document.body.dataset.defaultDept);
-      show('ok', 'Thank you, your message was sent. We will get back to you within one business day.');
+      show('ok', 'Thank you, your ' + (what || (build ? 'grant request' : 'message')) + ' was sent. We will get back to you within one business day.');
     } catch (err) {
       show('err', (err && err.message ? err.message : 'The message could not be sent.') + ' You can also call 226-280-5733 or email DerekD@tkotrss.com.');
-    } finally { btn.disabled = false; btn.textContent = 'Send message'; }
+    } finally { btn.disabled = false; btn.textContent = label; }
+  };
+
+  const contact = $('#contact-form');
+  if (contact) contact.addEventListener('submit', e => { e.preventDefault(); send(contact); });
+
+  // tax & bookkeeping appointment request
+  const book = $('#book-form');
+  if (book) {
+    const pad = n => String(n).padStart(2, '0'), t = new Date();
+    const today = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());
+    book.querySelectorAll('input[type=date]').forEach(i => { i.min = today; });
+    const boxes = ['info-personal', 'info-company', 'info-books'];
+    const sync = () => {
+      const on = new Set([...book.querySelectorAll('input[name=service]:checked')].map(c => c.dataset.show));
+      boxes.forEach(id => { $('#' + id).hidden = !on.has(id); });
+      $('#info-none').hidden = on.size > 0;
+    };
+    book.addEventListener('change', e => { if (e.target.name === 'service') sync(); });
+    book.addEventListener('reset', () => setTimeout(sync, 0));
+    sync();
+    const labelOf = el => { const l = el.labels && el.labels[0]; if (!l) return el.name; const c = l.cloneNode(true); c.querySelectorAll('.hint,.req').forEach(x => x.remove()); return c.textContent.trim(); };
+    book.addEventListener('submit', e => {
+      e.preventDefault();
+      send(book, (d, miss) => {
+        if (!d.service) miss.push('the service you need');
+        if (!d.date) miss.push('a preferred date');
+        else if (d.date < today) miss.push('a date that is not in the past');
+        if (!d.time) miss.push('a preferred time');
+        if (!d.how) miss.push('how you would like to meet');
+        const lines = ['APPOINTMENT REQUEST', 'Service: ' + (d.service || ''),
+          'Preferred: ' + (d.date || '') + ', ' + (d.time || '') + (d.date2 ? ' (second choice ' + d.date2 + ')' : ''),
+          'Meet by: ' + (d.how || '')];
+        boxes.forEach(id => {
+          const box = $('#' + id); if (box.hidden) return;
+          lines.push('', box.querySelector('h4').textContent.toUpperCase());
+          box.querySelectorAll('input:not([type=checkbox]),select').forEach(el => { if (el.value.trim()) lines.push(labelOf(el) + ': ' + el.value.trim()); });
+          const ticks = [...box.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
+          if (ticks.length) lines.push('Income: ' + ticks.join(', '));
+        });
+        if (d.message) lines.push('', 'Notes: ' + d.message);
+        return { department: 'Tax & bookkeeping appointment', message: lines.join('\n') };
+      }, 'appointment request');
+    });
+  }
+
+  const quote = $('#quote-form');
+  if (quote) quote.addEventListener('submit', e => {
+    e.preventDefault();
+    send(quote, (d, miss) => {
+      if (!d.interest) miss.push('what you are interested in');
+      if (!d.company) miss.push('your company');
+      return { department: 'Software quote', message: 'SOFTWARE QUOTE REQUEST\nInterested in: ' + (d.interest || '') + '\nUsers: ' + (d.users || 'not given') + '\nSites / companies: ' + (d.sites || 'not given') + (d.message ? '\n\n' + d.message : '') };
+    }, 'quote request');
+  });
+
+  const grant = $('#grant-form');
+  if (grant) grant.addEventListener('submit', e => {
+    e.preventDefault();
+    send(grant, (d, miss) => {
+      if (!d.company) miss.push('your company');
+      if (!d.region) miss.push('your province or state');
+      if (!d.fund) miss.push('what you would like funded');
+      if (!d.message) miss.push('a few words about the project');
+      return {
+        department: 'Grants & funding',
+        message: 'GRANT APPLICATION REQUEST\n' +
+          'Province / state: ' + (d.region || '') + '\n' +
+          'Employees: ' + (d.employees || 'not given') + '\n' +
+          'Funding for: ' + (d.fund || '') + '\n' +
+          'Estimated cost: ' + (d.cost || 'not given') + '\n' +
+          'Planned start: ' + (d.start || 'not given') + '\n\n' + (d.message || '')
+      };
+    });
   });
 })();

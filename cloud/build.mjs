@@ -83,6 +83,6 @@ for (const f of readdirSync(siteSrc)) {
     const page = readFileSync(join(siteSrc, f), 'utf8').replace(/<!--#(header|contact|footer)-->/g, (m, n) => parts[n]);
     if (/<!--#/.test(page)) throw new Error('website build: unknown part in ' + f);
     writeFileSync(join(siteOut, f), page);
-  } else copyFileSync(join(siteSrc, f), join(siteOut, f));
+  } else cpSync(join(siteSrc, f), join(siteOut, f), { recursive: true });   // files and folders (logos/, docs/)
 }
 console.log('QualityCore cloud site built: ' + Math.round(html.length / 1024) + ' KB');
