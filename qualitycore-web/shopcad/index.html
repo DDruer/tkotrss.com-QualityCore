@@ -449,6 +449,8 @@ window.QCPanels=function(page){
     opened: id => QC.claudeOpenedText(id)
   };
 
+  /* customer PIS layouts (Word files) kept in shopcad/pistpl, one per customer */
+  window.SHOPCAD_TPL = { get: async id => { try { return await QC.api('GET', 'shopcad/pistpl/' + encodeURIComponent(id)); } catch (e) { if (e && e.status === 404) return null; throw e; } } };
   const services = { db, assets, downloads, sample, handoff };
   window.claude = { use: async name => { if (!services[name]) throw new Error('not available'); return services[name]; } };
 })();
@@ -1285,53 +1287,80 @@ async function drawingPNG(data,wpx){const save={ctx,view,W,H,dw,dpr,sel,preview,
  finally{printMode=false;({ctx,view,W,H,dw,dpr,sel,preview,snapPt,boxSel}=save)}
  return await new Promise(r=>c.toBlob(r,'image/png')).then(async bl=>({blob:bl,w:wpx,h:hp}))}
 
-/* PIS export into the shop template (.docx). The template is the blank sample Part Inspection Standard
-   (Doc No. PIS-10066-F): its headings, tables and wording are kept; only the data cells are filled. */
+/* Part Inspection Standard (.docx). The master is PIS_template.docx (blank: headings, tables and wording only).
+   A customer can have its own layout (their data block) uploaded in QualityCore; it is kept in shopcad/pistpl and is
+   used for that customer's parts. Boxes are found by their labels, not their position, so a customer's own data
+   block fills too: every table cell whose label matches (Job Number:, Customer:, PO#: ...) gets the value in the
+   cell after it. */
 let JSZipLib=null;
-async function exportPIS(){const p=pisDocs[curPis],part=parts[p.part],D=DEPTS[p.dept];await flushPis();
+const PIS_KEY=c=>'c-'+String(c||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
+async function pisTemplate(customer){let tpl=null;
+ if(customer&&window.SHOPCAD_TPL){try{tpl=await window.SHOPCAD_TPL.get(PIS_KEY(customer))}catch(e){tpl=null}}
+ if(tpl&&tpl.b64){const bin=atob(tpl.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return{buf:u.buffer,name:tpl.filename||'customer layout',customer:tpl.customer}}
+ return{buf:await (await fetch(new URL('PIS_template.docx',document.baseURI))).arrayBuffer(),name:'master'}}
+async function buildPIS(d){
  if(!JSZipLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');JSZipLib=window.JSZip}
- const zip=await JSZipLib.loadAsync(await (await fetch('PIS_template.docx')).arrayBuffer());
+ const T0=d.template||await pisTemplate(d.customer),zip=await JSZipLib.loadAsync(T0.buf);
  const doc=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
  const NS='http://schemas.openxmlformats.org/wordprocessingml/2006/main',XS='http://www.w3.org/XML/1998/namespace';
- const body=doc.getElementsByTagNameNS(NS,'body')[0],kids=[...body.children],T=kids.filter(k=>k.localName==='tbl'),Ps=kids.filter(k=>k.localName==='p');
- const ts=el=>[...el.getElementsByTagNameNS(NS,'t')],txtOf=el=>ts(el).map(t=>t.textContent).join('');
- const mk=n=>doc.createElementNS(NS,'w:'+n);
- // write v into el: into its first w:t, or make a run (copying the first run's formatting) when the cell is empty
+ const body=doc.getElementsByTagNameNS(NS,'body')[0];
+ const ts=el=>[...el.getElementsByTagNameNS(NS,'t')],txtOf=el=>ts(el).map(t=>t.textContent).join(''),mk=n=>doc.createElementNS(NS,'w:'+n);
+ const tables=[...body.getElementsByTagNameNS(NS,'tbl')],paras=[...body.getElementsByTagNameNS(NS,'p')];
+ const rowsOf=tb=>[...tb.children].filter(c=>c.localName==='tr'),cells=tr=>[...tr.children].filter(c=>c.localName==='tc');
+ const norm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9#]+/g,' ').trim();
+ // write v into el: into its first w:t, or make a run (copying the first run's formatting) when it has no text yet
  const setT=(el,v)=>{let t=ts(el);if(!t.length){const pp=el.localName==='p'?el:el.getElementsByTagNameNS(NS,'p')[0];if(!pp)return;let r=pp.getElementsByTagNameNS(NS,'r')[0];if(!r){r=mk('r');pp.appendChild(r)}const nt=mk('t');r.appendChild(nt);t=[nt]}
   t[0].textContent=v;t[0].setAttributeNS(XS,'xml:space','preserve');t.slice(1).forEach(x=>x.textContent='')};
- const rowsOf=tb=>[...tb.children].filter(c=>c.localName==='tr'),cells=tr=>[...tr.children].filter(c=>c.localName==='tc');
- const para=st=>Ps.find(q=>txtOf(q).startsWith(st)),runT=q=>[...q.children].filter(c=>c.localName==='r').map(r=>r.getElementsByTagNameNS(NS,'t')[0]).filter(Boolean);
- // fill a table's body rows (row 1 is the template row); keeps at least the template's own number of rows
- const fill=(tb,data,minRows)=>{const rs=rowsOf(tb),tm=[rs[1].cloneNode(true),(rs[2]||rs[1]).cloneNode(true)];rs.slice(1).forEach(r=>tb.removeChild(r));
-  const n=Math.max(data.length,minRows||0);for(let i=0;i<n;i++){const vals=data[i]||[String(i+1)];const tr=tm[i%2].cloneNode(true);tb.appendChild(tr);cells(tr).forEach((tc,j)=>{if(j<vals.length)setT(tc,vals[j]??'')})}};
- const pn=part.pn,rev=part.rev||'',form='PIS-10066-F';
- // header: work centre for this PIS (the sample's department box)
- const t1p=[...cells(rowsOf(T[1])[0])[0].getElementsByTagNameNS(NS,'p')],wc=t1p.find(x=>txtOf(x).startsWith('(Click'))||t1p[1];
- if(wc){setT(wc,`Op ${D.op} - ${D.dept}${p.machine?'  ('+p.machine+')':''}`);const rp=wc.getElementsByTagNameNS(NS,'rPr');[...rp].forEach(x=>{[...x.children].filter(c=>c.localName==='i').forEach(c=>x.removeChild(c));if(!x.getElementsByTagNameNS(NS,'b').length&&x.parentNode.localName==='r')x.insertBefore(mk('b'),x.firstChild)})}
- // 1. job header: what the part record knows; router fields (job, order, PO, due date, qty) stay blank for the router
- const hv=[['',part.customer||''],['',''],['',pn],[pn,rev],[part.desc||'','']];rowsOf(T[2]).forEach((tr,i)=>{if(hv[i]){const c=cells(tr);if(hv[i][0])setT(c[1],hv[i][0]);if(hv[i][1])setT(c[3],hv[i][1])}});
- const ks=DK.filter(k=>part.depts?.[k]);const route=ks.map(k=>`Op ${DEPTS[k].op}: ${DEPTS[k].name}`).join(' -> ')+(ks.length?' -> SHIP.':'');
- let q=para('Routing Sequence Summary');if(q&&route){const r=runT(q);if(r[2])r[2].textContent='): '+route;r.forEach(t=>t.setAttributeNS(XS,'xml:space','preserve'))}
- // 2. ballooned drawing: this work centre's print when it has been drawn, else the ballooned master
+ const para=re=>paras.find(q=>re.test(txtOf(q).trim())),table=re=>tables.find(tb=>re.test(txtOf(rowsOf(tb)[0]||tb)));
+ const after=(q,re,v)=>{if(!q||v==null||v==='')return;const t=ts(q);const k=t.findIndex(x=>re.test(x.textContent));if(k<0){setT(q,txtOf(q)+' '+v);return}
+  t[k].textContent=t[k].textContent.replace(/\s*$/,' ')+v;t[k].setAttributeNS(XS,'xml:space','preserve')};
+ // fill a table's body rows: row 0 is the heading, rows 1-2 give the (alternating) row look; keeps the template's row count
+ const fill=(tb,data,minRows,spare)=>{const rs=rowsOf(tb);if(rs.length<2)return;const tm=[rs[1].cloneNode(true),(rs[2]||rs[1]).cloneNode(true)];rs.slice(1).forEach(r=>tb.removeChild(r));
+  const n=Math.max(data.length,minRows||0);for(let i=0;i<n;i++){const vals=data[i]||(spare?spare(i):[]);const tr=tm[i%2].cloneNode(true);tb.appendChild(tr);cells(tr).forEach((tc,j)=>setT(tc,j<vals.length?(vals[j]??''):''))}};
+ // labelled boxes anywhere in the document (data block, quality check heading block)
+ const lab={};for(const[k,v]of Object.entries(d.fields||{}))lab[norm(k)]=v;
+ for(const tb of tables)for(const tr of rowsOf(tb)){const cs=cells(tr);cs.forEach((tc,j)=>{const k=norm(txtOf(tc));if(k&&lab[k]!=null&&lab[k]!==''&&cs[j+1]&&!txtOf(cs[j+1]).trim()&&!lab[norm(txtOf(cs[j+1]))])setT(cs[j+1],String(lab[k]))})}
+ after(para(/^Doc No\.?:/i),/^Doc No/i,d.doc_no);
+ const wc=para(/^\(Click/i);if(wc&&d.work_center){setT(wc,d.work_center);[...wc.getElementsByTagNameNS(NS,'rPr')].forEach(x=>{[...x.children].filter(c=>c.localName==='i').forEach(c=>x.removeChild(c));if(!x.getElementsByTagNameNS(NS,'b').length&&x.parentNode.localName==='r')x.insertBefore(mk('b'),x.firstChild)})}
+ after(para(/^Active Router Linked/i),/Active Router Linked/i,d.router);
+ const rq=para(/^Routing Sequence Summary/i);if(rq&&d.routing)setT(rq,'Routing Sequence Summary: '+d.routing);
+ const kq=para(/^Process \/ Dept Code Key/i);if(kq&&d.key)setT(kq,'Process / Dept Code Key (Per Drawing & Layout Sheet):   '+d.key);
+ const cq=para(/^4\.\s*QUALITY CHECK/i);if(cq&&d.check_title)setT(cq,'4. '+d.check_title.replace(/^4\.\s*/,''));
+ // 2. the ballooned drawing in the drawing box
+ const dt=table(/INSERT BALLOONED|BALLOONED 2D DRAWING/i);
+ if(dt){const cell=cells(rowsOf(dt)[0])[0],cps=[...cell.children].filter(c=>c.localName==='p');
+  if(d.img){const keep=cps[cps.length-1];cps.slice(0,-1).forEach(x=>cell.removeChild(x));
+   const kt=ts(keep);kt.filter(t=>/INSERT BALLOONED|Pull from Drawing/i.test(t.textContent)).forEach(t=>t.textContent='');[...keep.getElementsByTagNameNS(NS,'br')].forEach(x=>{if(!kt.some(t=>t.textContent&&x.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_PRECEDING))x.parentNode.removeChild(x)});
+   if(d.drawing_note){const nt=kt.find(t=>/Note:/i.test(t.textContent))||kt[kt.length-1];if(nt){nt.textContent=d.drawing_note;nt.setAttributeNS(XS,'xml:space','preserve')}}const ip=keep.cloneNode(false);cell.insertBefore(ip,keep);
+   const blob=d.img.blob||await (await fetch(d.img.url)).blob(),cx=6400800,cy=Math.round(cx*d.img.h/d.img.w);
+   const frag=new DOMParser().parseFromString(`<w:r xmlns:w="${NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="901" name="Ballooned drawing"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="balloondwg.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdShopDwg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,'application/xml');
+   ip.appendChild(doc.importNode(frag.documentElement,true));zip.file('word/media/shopcad_dwg.png',blob);
+   let rels=await zip.file('word/_rels/document.xml.rels').async('string');if(!rels.includes('rIdShopDwg'))rels=rels.replace('</Relationships>','<Relationship Id="rIdShopDwg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/shopcad_dwg.png"/></Relationships>');zip.file('word/_rels/document.xml.rels',rels);
+   let ct=await zip.file('[Content_Types].xml').async('string');if(!/Extension="png"/i.test(ct))ct=ct.replace('<Default ','<Default Extension="png" ContentType="image/png"/><Default ');zip.file('[Content_Types].xml',ct)}
+  else if(cps[0])setT(cps[0],d.no_drawing||'[ No ballooned drawing yet: balloon the print in Shop CAD ]')}
+ // 3. dimensional log: columns found by their heading, so a re-ordered layout still fills
+ const lt=table(/^\s*Dim\.?\s*#/i);
+ if(lt){const hd=cells(rowsOf(lt)[0]).map(c=>norm(txtOf(c))),col=re=>hd.findIndex(h=>re.test(h)),C={dim:col(/^DIM/),usl:col(/USL/),lsl:col(/LSL/),op:col(/OP|DEPT/),act:col(/ACTUAL/),pf:col(/PASS|FAIL/),ver:col(/VERIFIED/),chr:col(/CHARACTERISTIC/),g:col(/GAUGE/),fq:col(/FREQ/)};
+  fill(lt,(d.rows||[]).map(r=>{const v=new Array(hd.length).fill('');const put=(k,x)=>{if(C[k]>=0)v[C[k]]=x??''};put('dim',r.dim);put('usl',r.usl);put('lsl',r.lsl);put('op',r.op);put('act',r.actual);put('pf',r.pass);put('ver',r.verified);put('chr',r.char);put('g',r.gauge);put('fq',r.freq);return v}),rowsOf(lt).length-1)}
+ // 4. quality check requirements
+ const kt=table(/^\s*Item\s*#/i);if(kt)fill(kt,(d.checklist||[]).map((c,i)=>[String(i+1),c,'[   ]','[   ]']),rowsOf(kt).length-1,i=>[String(i+1),'','[   ]','[   ]']);
+ const ft=table(/FINAL (PALLET )?RELEASE INSTRUCTION/i);if(ft)setT(cells(rowsOf(ft)[0])[0],'FINAL RELEASE INSTRUCTION: '+(d.final_instruction||'').replace(/^FINAL (PALLET )?RELEASE INSTRUCTION:\s*/i,''));
+ const st=table(/FINAL LOT DISPOSITION/i);if(st&&rowsOf(st)[1]){const c=cells(rowsOf(st)[1]),X=v=>d.disposition===v?'X':'   ';
+  if(c[0])setT(c[0],`[ ${X('Accept')} ] ACCEPT      [ ${X('Reject')} ] REJECT`);if(c[1]&&d.inspector)setT(c[1],d.inspector);if(c[2]&&d.date)setT(c[2],d.date)}
+ zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
+ return{blob:await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),template:T0.name}}
+window.SHOPCAD_PIS=buildPIS;
+async function exportPIS(){const p=pisDocs[curPis],part=parts[p.part],D=DEPTS[p.dept];await flushPis();
+ const pn=part.pn,rev=part.rev||'',ks=DK.filter(k=>part.depts?.[k]),route=ks.map(k=>`Op ${DEPTS[k].op}: ${DEPTS[k].name}`).join(' -> ')+(ks.length?' -> SHIP.':'');
+ // the ballooned drawing: this work centre's print when it has been drawn, else the ballooned master
  const pick=[part.depts?.[p.dept]?.dwg,part.masterDwg].map(id=>drawings[id]?.data).find(dd=>dd&&dd.ents&&dd.ents.length);let img=null;
  if(pick){if(pick.under&&underSrc&&parts[pick.part]?.master?.asset)await getUnder(parts[pick.part].master.asset,pick.under.page||1);img=await drawingPNG(pick,2000)}
- const cell=cells(rowsOf(T[3])[0])[0],cps=[...cell.children].filter(c=>c.localName==='p');
- if(img){cps.slice(0,-1).forEach(x=>cell.removeChild(x));const keep=cps[cps.length-1];const kr=runT(keep);if(kr.length>2)kr.slice(0,2).forEach(t=>t.textContent='');const ip=keep.cloneNode(false);cell.insertBefore(ip,keep);
-  const cx=6400800,cy=Math.round(cx*img.h/img.w);const frag=new DOMParser().parseFromString(`<w:r xmlns:w="${NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="901" name="Ballooned drawing"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="balloondwg.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdShopDwg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,'application/xml');
-  ip.appendChild(doc.importNode(frag.documentElement,true));zip.file('word/media/shopcad_dwg.png',img.blob);
-  let rels=await zip.file('word/_rels/document.xml.rels').async('string');if(!rels.includes('rIdShopDwg'))rels=rels.replace('</Relationships>','<Relationship Id="rIdShopDwg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/shopcad_dwg.png"/></Relationships>');zip.file('word/_rels/document.xml.rels',rels);
-  let ct=await zip.file('[Content_Types].xml').async('string');if(!/Extension="png"/i.test(ct))ct=ct.replace('<Default ','<Default Extension="png" ContentType="image/png"/><Default ');zip.file('[Content_Types].xml',ct)}
- else{const r=runT(cps[0]);if(r[1])r[1].textContent='Drawing not ballooned yet - open the Ballooned Master in Shop CAD'}
- // 3. dimensional log: same columns as the sample; Op/Dept carries this work centre's code
- q=para('Process / Dept Code Key');if(q)setT(q,'Process / Dept Code Key (Per Drawing & Layout Sheet):   '+DK.map(k=>`${DEPTS[k].code} = ${DEPTS[k].dept}`).join('     |     '));
- const rows=(p.rows||[]);fill(T[4],rows.map(r=>[String(r.b),r.usl||'',r.lsl||'',D.code,'','','']),rowsOf(T[4]).length-1);
- // 4. quality check section: the sample's checklist table, filled with this operation's checklist
- q=para('4. QUALITY CHECK');if(q)setT(q,`4. QUALITY CHECK SECTION \u2014 OP ${D.op} ${D.name} INSPECTION SHEET`);
- const t5=rowsOf(T[5]);setT(cells(t5[0])[3],`${pn} REV ${rev}`);setT(cells(t5[1])[3],`${form} / ${pn}-OP${D.op}`);
- setT(cells(rowsOf(T[6])[0])[1],'Inspection Verification Requirement');fill(T[6],(p.checklist||[]).map((c,i)=>[String(i+1),c,'[   ]','[   ]']),rowsOf(T[6]).length-1);
- zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
- const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});const fn=`${pn} Part Inspection Standard OP${D.op} ${D.file}.docx`;
- if(dl){try{await dl.save({filename:fn,data:blob});toast('PIS exported');return}catch(e){if(e?.code==='declined'||e?.code==='cancelled')return;toast('Download failed: '+(e?.message||e));return}}toast('Downloads are not available in this view')}
+ const r=await buildPIS({customer:part.customer,doc_no:`PIS-${pn}-OP${D.op}`,work_center:`Op ${D.op} - ${D.dept}${p.machine?'  ('+p.machine+')':''}`,
+  fields:{'Customer':part.customer||'','Part Number':pn,'Drawing Number':pn,'Rev':rev,'Description':part.desc||'','Part Number (Per Router)':`${pn} REV ${rev}`,'Document Control':`PIS-${pn}-OP${D.op}`},
+  routing:route,img,key:DK.map(k=>`${DEPTS[k].code} = ${DEPTS[k].dept}`).join('     |     '),check_title:`QUALITY CHECK SECTION \u2014 OP ${D.op} ${D.name} INSPECTION VERIFICATION`,
+  rows:(p.rows||[]).map(x=>({dim:String(x.b),usl:x.usl||'',lsl:x.lsl||'',op:D.code,char:x.char||'',gauge:x.gauge||'',freq:x.freq||''})),checklist:p.checklist||[]});
+ const fn=`${pn} Part Inspection Standard OP${D.op} ${D.file}.docx`;
+ if(dl){try{await dl.save({filename:fn,data:r.blob});toast(r.template==='master'?'PIS exported':'PIS exported in the customer\'s layout');return}catch(e){if(e?.code==='declined'||e?.code==='cancelled')return;toast('Download failed: '+(e?.message||e));return}}toast('Downloads are not available in this view')}
 $('#pisExport').onclick=async()=>{$('#pisExport').disabled=true;try{await exportPIS()}catch(e){toast('Export failed: '+(e?.message||e))}$('#pisExport').disabled=false};
 
 /* ---------- stamping blank + flat check template ----------
