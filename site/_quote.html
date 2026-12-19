@@ -1,0 +1,161 @@
+<!-- Quote / appointment form (shared). __MODULE__ picks which services show first. -->
+<section class="band warm" id="book"><div class="wrap book">
+  <aside>
+    <div class="eyebrow" id="book-eyebrow">Free, no-obligation quote</div>
+    <h2>Book an appointment or request a quote</h2>
+    <p style="color:var(--muted)">Pick the services you need, choose whether you'd like to meet or just get a quote, and tell us a little about your situation. We'll reply by phone or email, usually within one business day.</p>
+    <ol class="steps">
+      <li><div><b>Choose your services</b><small>Or bundle services from other areas into one quote</small></div></li>
+      <li><div><b>Appointment or quote</b><small>Meet in person, by phone or video, or just get a price</small></div></li>
+      <li><div><b>Fill in your information</b><small>So we're ready when we reply</small></div></li>
+      <li><div><b>We confirm</b><small>Your time or your quote, and anything to have ready</small></div></li>
+    </ol>
+    <p class="small" style="margin-top:10px">Prefer to call? <a href="tel:+12262805733">226-280-5733</a></p>
+  </aside>
+
+  <form class="cf" id="book-form" novalidate data-module="__MODULE__">
+    <fieldset class="fs"><legend><span>1</span>What do you need help with? <em class="req" style="font-style:normal;color:#b4231a">*</em></legend>
+      <div class="sgroup"><p class="small sghead">Taxes &amp; financial</p>
+      <div class="svcpick">
+        <label data-mod="tkot flex"><input type="checkbox" name="service" value="Personal tax return" data-show="info-personal"><b>Personal tax return</b><small>Individual or family returns, current or past years</small></label>
+        <label data-mod="tkot flex"><input type="checkbox" name="service" value="Company tax return" data-show="info-company"><b>Company tax return</b><small>Corporate year-end, T2 / 1120 and corporate documents</small></label>
+        <label data-mod="tkot flex"><input type="checkbox" name="service" value="Bookkeeping" data-show="info-books"><b>Bookkeeping</b><small>Monthly books, AP/AR, reconciliations, catch-up</small></label>
+        <label data-mod="tkot flex"><input type="checkbox" name="service" value="Payroll" data-show="info-books"><b>Payroll</b><small>Pay runs, remittances and year-end slips</small></label>
+        <label data-mod="tkot"><input type="checkbox" name="service" value="Financial planning / business plan" data-show="info-general"><b>Planning &amp; business plans</b><small>Forecasting, cash flow, start-up support</small></label>
+      </div></div>
+      <div class="sgroup"><p class="small sghead">Business services</p>
+      <div class="svcpick">
+        <label data-mod="tkot"><input type="checkbox" name="service" value="HR management" data-show="info-general"><b>HR management</b><small>Policies, onboarding, performance, HR grants</small></label>
+        <label data-mod="tkot"><input type="checkbox" name="service" value="Health &amp; safety" data-show="info-general"><b>Health &amp; safety</b><small>Programs, WHMIS, JHSC, incident investigation</small></label>
+        <label data-mod="tkot quality"><input type="checkbox" name="service" value="Quality management / IATF" data-show="info-general"><b>Quality management</b><small>Quality department, IATF 16949 / ISO 9001</small></label>
+        <label data-mod="tkot quality"><input type="checkbox" name="service" value="PPAP / APQP / launch" data-show="info-general"><b>PPAP, APQP &amp; launch</b><small>PPAP packages, control plans, IMDS</small></label>
+        <label data-mod="tkot quality"><input type="checkbox" name="service" value="Audits / corrective action" data-show="info-general"><b>Audits &amp; corrective action</b><small>Internal, supplier and 8D support</small></label>
+        <label data-mod="tkot"><input type="checkbox" name="service" value="Environmental / ISO 14001" data-show="info-general"><b>Environmental</b><small>ISO 14001, permits, regulatory reporting</small></label>
+        <label data-mod="tkot training"><input type="checkbox" name="service" value="Grants &amp; funding" data-show="info-general"><b>Grants &amp; funding</b><small>We find, apply and manage the reporting</small></label>
+      </div></div>
+      <div class="sgroup"><p class="small sghead">Training &amp; software</p>
+      <div class="svcpick">
+        <label data-mod="training"><input type="checkbox" name="service" value="Training (group, on-site or custom)" data-show="info-general"><b>Training</b><small>Group, on-site or custom courses, ISO, safety and more</small></label>
+        <label data-mod="quality"><input type="checkbox" name="service" value="QualityCore software" data-show="info-general"><b>QualityCore software</b><small>APQP, PPAP &amp; QMS · free for quality clients</small></label>
+        <label data-mod="flex"><input type="checkbox" name="service" value="FlexERP software" data-show="info-general"><b>FlexERP software</b><small>Accounting &amp; payroll · free for financial clients</small></label>
+        <label data-mod="tkot"><input type="checkbox" name="service" value="HR &amp; H&amp;S software (coming soon)" data-show="info-general"><b>HR &amp; H&amp;S software</b><small>Coming soon · free for HR and H&amp;S clients</small></label>
+      </div></div>
+      <label class="bundle" id="bundle-row"><input type="checkbox" id="bundle-toggle"><span><b>Bundle my quote with other services</b><small>Show every service we offer and get one combined quote</small></span></label>
+    </fieldset>
+
+    <fieldset class="fs"><legend><span>2</span>Appointment or quote?</legend>
+      <div class="svcpick" style="margin-bottom:10px">
+        <label><input type="radio" name="kind" value="Appointment" checked><b>Book an appointment</b><small>Request a time to meet</small></label>
+        <label><input type="radio" name="kind" value="Quote"><b>Just send me a quote</b><small>No meeting needed yet</small></label>
+      </div>
+      <div id="timebox">
+      <div class="row">
+        <div class="f"><label for="bk-date">Preferred date <span class="req">*</span></label><input id="bk-date" name="date" type="date" required></div>
+        <div class="f"><label for="bk-time">Preferred time <span class="req">*</span></label>
+          <select id="bk-time" name="time" required><option value="">Choose…</option><option>Morning (9 am – 12 pm)</option><option>Afternoon (12 – 4 pm)</option><option>Late afternoon (4 – 6 pm)</option><option>Any time</option></select></div>
+      </div>
+      <div class="row">
+        <div class="f"><label for="bk-date2">Second choice <span class="hint">(optional)</span></label><input id="bk-date2" name="date2" type="date"></div>
+        <div class="f"><label for="bk-how">How would you like to meet? <span class="req">*</span></label>
+          <select id="bk-how" name="how" required><option value="">Choose…</option><option>In person</option><option>Phone call</option><option>Video call</option></select></div>
+      </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="fs"><legend><span>3</span>Your details</legend>
+      <div class="row">
+        <div class="f"><label for="bk-name">Your name <span class="req">*</span></label><input id="bk-name" name="name" autocomplete="name" maxlength="120" required></div>
+        <div class="f"><label for="bk-company">Company <span class="hint">(if for a business)</span></label><input id="bk-company" name="company" autocomplete="organization" maxlength="160"></div>
+      </div>
+      <div class="row">
+        <div class="f"><label for="bk-phone">Phone number <span class="req">*</span></label><input id="bk-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required></div>
+        <div class="f"><label for="bk-email">Email <span class="req">*</span></label><input id="bk-email" name="email" type="email" autocomplete="email" maxlength="200" required></div>
+      </div>
+    </fieldset>
+
+    <fieldset class="fs"><legend><span>4</span>Information form</legend>
+      <p class="small" id="info-none" style="margin-top:0">Choose a service in step 1 and the right questions will appear here.</p>
+
+      <div class="infobox" id="info-personal" hidden><h4>Personal tax</h4>
+        <div class="row">
+          <div class="f"><label for="pt-years">Tax year(s) to file</label><input id="pt-years" name="pt_years" maxlength="60" placeholder="e.g. 2026, or 2024–2026"></div>
+          <div class="f"><label for="pt-region">Province or state</label><input id="pt-region" name="pt_region" maxlength="60" placeholder="e.g. Ontario"></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="pt-status">Marital status</label><select id="pt-status" name="pt_status"><option value="">Choose…</option><option>Single</option><option>Married</option><option>Common-law</option><option>Separated</option><option>Divorced</option><option>Widowed</option></select></div>
+          <div class="f"><label for="pt-deps">Dependants (children or others)</label><select id="pt-deps" name="pt_deps"><option value="">Choose…</option><option>None</option><option>1</option><option>2</option><option>3</option><option>4 or more</option></select></div>
+        </div>
+        <div class="f"><span class="lbl" style="display:block;font-weight:800;font-size:14px;margin-bottom:4px">Income this year (tick all that apply)</span>
+          <div class="checks">
+            <label><input type="checkbox" name="pt_income" value="Employment">Employment (T4 / W-2)</label>
+            <label><input type="checkbox" name="pt_income" value="Self-employed">Self-employed / side business</label>
+            <label><input type="checkbox" name="pt_income" value="Rental">Rental property</label>
+            <label><input type="checkbox" name="pt_income" value="Investments">Investments</label>
+            <label><input type="checkbox" name="pt_income" value="Pension / retirement">Pension / retirement</label>
+            <label><input type="checkbox" name="pt_income" value="EI / benefits">EI or government benefits</label>
+          </div></div>
+        <div class="row">
+          <div class="f"><label for="pt-last">Did you file last year?</label><select id="pt-last" name="pt_last"><option value="">Choose…</option><option>Yes, on my own</option><option>Yes, with an accountant</option><option>No</option></select></div>
+          <div class="f"><label for="pt-new">New client or returning?</label><select id="pt-new" name="pt_new"><option value="">Choose…</option><option>New client</option><option>Returning client</option></select></div>
+        </div>
+      </div>
+
+      <div class="infobox" id="info-company" hidden><h4>Company tax</h4>
+        <div class="row">
+          <div class="f"><label for="ct-name">Legal business name</label><input id="ct-name" name="ct_name" maxlength="160"></div>
+          <div class="f"><label for="ct-type">Business structure</label><select id="ct-type" name="ct_type"><option value="">Choose…</option><option>Corporation (incorporated)</option><option>Sole proprietor</option><option>Partnership</option><option>LLC (USA)</option><option>Not sure</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="ct-country">Country</label><select id="ct-country" name="ct_country"><option value="">Choose…</option><option>Canada</option><option>USA</option><option>Both</option></select></div>
+          <div class="f"><label for="ct-ye">Fiscal year-end month</label><select id="ct-ye" name="ct_ye"><option value="">Choose…</option><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="ct-rev">Yearly revenue (approx.)</label><select id="ct-rev" name="ct_rev"><option value="">Choose…</option><option>Under $100k</option><option>$100k – $500k</option><option>$500k – $2M</option><option>$2M – $10M</option><option>Over $10M</option></select></div>
+          <div class="f"><label for="ct-emp">Employees</label><select id="ct-emp" name="ct_emp"><option value="">Choose…</option><option>None</option><option>1–9</option><option>10–49</option><option>50+</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="ct-hst">Registered for GST/HST or sales tax?</label><select id="ct-hst" name="ct_hst"><option value="">Choose…</option><option>Yes</option><option>No</option><option>Not sure</option></select></div>
+          <div class="f"><label for="ct-last">Last year filed</label><input id="ct-last" name="ct_last" maxlength="40" placeholder="e.g. 2025"></div>
+        </div>
+      </div>
+
+      <div class="infobox" id="info-books" hidden><h4>Bookkeeping &amp; payroll</h4>
+        <div class="row">
+          <div class="f"><label for="bb-name">Business name</label><input id="bb-name" name="bb_name" maxlength="160"></div>
+          <div class="f"><label for="bb-sw">What do you use now?</label><select id="bb-sw" name="bb_sw"><option value="">Choose…</option><option>QuickBooks</option><option>Sage</option><option>Xero</option><option>FlexERP</option><option>Spreadsheets</option><option>Paper / shoebox</option><option>Nothing yet</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="bb-tx">Transactions per month (approx.)</label><select id="bb-tx" name="bb_tx"><option value="">Choose…</option><option>Under 50</option><option>50 – 200</option><option>200 – 500</option><option>Over 500</option></select></div>
+          <div class="f"><label for="bb-acct">Bank &amp; credit card accounts</label><select id="bb-acct" name="bb_acct"><option value="">Choose…</option><option>1–2</option><option>3–5</option><option>6 or more</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="bb-upto">Books are up to date through</label><input id="bb-upto" name="bb_upto" maxlength="40" placeholder="e.g. September 2026"></div>
+          <div class="f"><label for="bb-pay">Employees on payroll</label><select id="bb-pay" name="bb_pay"><option value="">Choose…</option><option>No payroll</option><option>1–5</option><option>6–20</option><option>21–50</option><option>Over 50</option></select></div>
+        </div>
+      </div>
+
+      <div class="infobox" id="info-general" hidden><h4>About your business</h4>
+        <div class="row">
+          <div class="f"><label for="gn-industry">Industry</label><input id="gn-industry" name="gn_industry" maxlength="80" placeholder="e.g. automotive parts, food, construction"></div>
+          <div class="f"><label for="gn-emp">Employees</label><select id="gn-emp" name="gn_emp"><option value="">Choose…</option><option>1–9</option><option>10–49</option><option>50–99</option><option>100–499</option><option>500+</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="gn-region">Province or state</label><input id="gn-region" name="gn_region" maxlength="60" placeholder="e.g. Ontario"></div>
+          <div class="f"><label for="gn-when">When do you need help?</label><select id="gn-when" name="gn_when"><option value="">Choose…</option><option>Right away</option><option>Within a month</option><option>In 1–3 months</option><option>Just planning</option></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="gn-type">Type of help</label><select id="gn-type" name="gn_type"><option value="">Choose…</option><option>Ongoing (monthly) support</option><option>One-time project</option><option>Not sure yet</option></select></div>
+          <div class="f"><label for="gn-cert">Certifications or customers to meet</label><input id="gn-cert" name="gn_cert" maxlength="120" placeholder="e.g. IATF 16949, Ford, GM, Stellantis"></div>
+        </div>
+      </div>
+
+      <div class="privacy"><b>Please don't type your SIN / SSN or bank account numbers here.</b> We'll collect those safely at your appointment.</div>
+      <div class="f"><label for="bk-msg">Anything else we should know? <span class="hint">(optional)</span></label><textarea id="bk-msg" name="message" maxlength="1500" placeholder="Deadlines, CRA / IRS letters, questions…"></textarea></div>
+    </fieldset>
+
+    <div class="hp" aria-hidden="true"><label for="bk-web">Leave this empty</label><input id="bk-web" name="website" tabindex="-1" autocomplete="off"></div>
+    <button class="btn sun" type="submit" id="bk-submit">Request my appointment</button>
+    <div class="result" role="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:10px">This is a request, not a confirmed booking or a binding quote. We use your details only for your appointment and never sell or share them.</p>
+  </form>
+</div></section>

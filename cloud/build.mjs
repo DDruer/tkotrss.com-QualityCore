@@ -76,11 +76,11 @@ cpSync(join(src, 'shopcad'), join(out, 'shopcad'), { recursive: true });
 const siteSrc = join(root, 'site'), siteOut = join(out, 'site');
 mkdirSync(siteOut, { recursive: true });
 const part = n => readFileSync(join(siteSrc, '_' + n + '.html'), 'utf8');
-const parts = { header: part('header'), contact: part('contact'), footer: part('footer') };
+const parts = { header: part('header'), contact: part('contact'), footer: part('footer'), quote: part('quote') };
 for (const f of readdirSync(siteSrc)) {
   if (f.startsWith('_')) continue;
   if (f.endsWith('.html')) {
-    const page = readFileSync(join(siteSrc, f), 'utf8').replace(/<!--#(header|contact|footer)-->/g, (m, n) => parts[n]);
+    const page = readFileSync(join(siteSrc, f), 'utf8').replace(/<!--#(header|contact|footer|quote)(?::([a-z]+))?-->/g, (m, n, mod) => n === 'quote' ? parts.quote.replace(/__MODULE__/g, mod || 'all') : parts[n]);   // quote:<module> = the shared quote form for that module
     if (/<!--#/.test(page)) throw new Error('website build: unknown part in ' + f);
     writeFileSync(join(siteOut, f), page);
   } else cpSync(join(siteSrc, f), join(siteOut, f), { recursive: true });   // files and folders (logos/, docs/)

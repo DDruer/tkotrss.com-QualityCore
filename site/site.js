@@ -2,7 +2,7 @@
 (function () {
   const $ = (s, el) => (el || document).querySelector(s);
   const page = document.body.dataset.page || 'home';
-  const progOf = { software: 'quality', recruitment: '', training: 'training' };
+  const progOf = { software: 'quality', recruitment: '', training: 'training', services: 'tkot', quality: 'quality', flex: 'flex' };
   const cur = progOf[page];
   if (cur) { const p = $('.prog[data-prog="' + cur + '"]'); if (p) p.setAttribute('aria-current', 'page'); }
 
@@ -63,6 +63,21 @@
     const today = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());
     book.querySelectorAll('input[type=date]').forEach(i => { i.min = today; });
     const boxes = ['info-personal', 'info-company', 'info-books', 'info-general'];
+    // Module pages show their own services first; "bundle" shows every service for one combined quote.
+    const mod = book.dataset.module || 'all', names = { tkot: 'TKOT business services', quality: 'Quality', flex: 'Flex', training: 'Training' };
+    const bundleT = $('#bundle-toggle');
+    if (mod === 'all') $('#bundle-row').hidden = true;
+    else { const eb = $('#book-eyebrow'); if (eb) eb.textContent = 'Quote for ' + (names[mod] || mod); }
+    const filter = () => {
+      const all = mod === 'all' || (bundleT && bundleT.checked);
+      book.querySelectorAll('.svcpick label[data-mod]').forEach(l => {
+        const show = all || l.dataset.mod.split(' ').includes(mod);
+        l.hidden = !show; if (!show) l.querySelector('input').checked = false;
+      });
+      book.querySelectorAll('.sgroup').forEach(g => { g.hidden = !g.querySelector('label[data-mod]:not([hidden])'); });
+    };
+    if (bundleT) bundleT.addEventListener('change', () => { filter(); sync(); });
+    filter();
     const sync = () => {
       const on = new Set([...book.querySelectorAll('input[name=service]:checked')].map(c => c.dataset.show));
       boxes.forEach(id => { $('#' + id).hidden = !on.has(id); });
@@ -72,7 +87,7 @@
       $('#bk-submit').textContent = appt ? 'Request my appointment' : 'Request my quote';
     };
     book.addEventListener('change', e => { if (e.target.name === 'service' || e.target.name === 'kind') sync(); });
-    book.addEventListener('reset', () => setTimeout(sync, 0));
+    book.addEventListener('reset', () => setTimeout(() => { filter(); sync(); }, 0));
     sync();
     const labelOf = el => { const l = el.labels && el.labels[0]; if (!l) return el.name; const c = l.cloneNode(true); c.querySelectorAll('.hint,.req').forEach(x => x.remove()); return c.textContent.trim(); };
     book.addEventListener('submit', e => {
@@ -86,7 +101,7 @@
           if (!d.time) miss.push('a preferred time');
           if (!d.how) miss.push('how you would like to meet');
         }
-        const lines = [appt ? 'APPOINTMENT REQUEST' : 'QUOTE REQUEST', 'Services: ' + (d.service || '')];
+        const lines = [appt ? 'APPOINTMENT REQUEST' : 'QUOTE REQUEST', 'From page: ' + (names[mod] || 'Book / quote page') + (bundleT && bundleT.checked ? ' (bundled quote)' : ''), 'Services: ' + (d.service || '')];
         if (appt) lines.push('Preferred: ' + (d.date || '') + ', ' + (d.time || '') + (d.date2 ? ' (second choice ' + d.date2 + ')' : ''), 'Meet by: ' + (d.how || ''));
         boxes.forEach(id => {
           const box = $('#' + id); if (box.hidden) return;
