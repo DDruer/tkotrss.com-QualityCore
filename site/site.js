@@ -2,7 +2,7 @@
 (function () {
   const $ = (s, el) => (el || document).querySelector(s);
   const page = document.body.dataset.page || 'home';
-  const progOf = { software: 'quality', recruitment: '' };
+  const progOf = { software: 'quality', recruitment: '', training: 'training' };
   const cur = progOf[page];
   if (cur) { const p = $('.prog[data-prog="' + cur + '"]'); if (p) p.setAttribute('aria-current', 'page'); }
 
