@@ -22,12 +22,12 @@ CREATE TABLE IF NOT EXISTS web_contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, cr
     status TEXT DEFAULT 'new', note TEXT, handled_by TEXT, handled_at TEXT);
 CREATE INDEX IF NOT EXISTS web_contacts_ts ON web_contacts(created_ts);
 '''
-NOTIFY_TO = 'ddruer@tkotrss.com'
+NOTIFY_TO = [('ddruer@tkotrss.com', 'Derek Druer'), ('ckan@tkotrss.com', 'Christina Kan')]   # each gets the 'new message' notice
 ALLOWED_ORIGINS = {'tkotrss.com', 'www.tkotrss.com'}
 DEPARTMENTS = ['Quality & IATF services', 'Training', 'Fractional financial services', 'HR and health & safety',
                'Environmental management', 'Staffing for my company', "I'm looking for work", 'Grants & funding',
-               'QualityCore software', 'Free quality documents', 'FlexERP software', 'Tax & bookkeeping appointment', 'Appointment or quote request', 'Training order', 'Software quote', 'Something else']
-LIMITS = {'name': 120, 'company': 160, 'phone': 40, 'email': 200, 'message': 4000, 'page': 200}
+               'QualityCore software', 'Free quality documents', 'FlexERP software', 'Tax & bookkeeping appointment', 'Appointment or quote request', 'Training order', 'Software quote', 'General question', 'Something else']
+LIMITS = {'name': 120, 'company': 160, 'phone': 40, 'email': 200, 'message': 7000, 'page': 200}   # message: about 1,000 words
 PER_IP_HOUR = 5          # messages one address may send in an hour
 ALL_TEN_MIN = 40         # messages everybody together may send in ten minutes (stops a flood)
 EMAIL_RE = re.compile(r'^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$')
@@ -103,20 +103,22 @@ def submit(S, h, data):
 
 
 def _notify(S, h, c):
-    """One waiting notice is enough: it says how to open the inbox, and holds nothing the visitor wrote."""
+    """One waiting notice per person is enough: it says how to open the inbox, and holds nothing the visitor wrote."""
     try:
         import qc_mail
         qc_mail.ensure_tables(S)
-        if c.execute("SELECT 1 FROM mail_outbox WHERE kind='contact' AND status='waiting'").fetchone():
-            return
         n = c.execute("SELECT COUNT(*) FROM web_contacts WHERE status='new'").fetchone()[0]
         link = qc_mail._base(h) + '/site/inbox.html'
-        body = ('Hi Derek,\n\nThere %s %d new message%s from the contact form on tkotrss.com.\n\n'
-                'Read and answer them here (sign in to QualityCore as an administrator first):\n%s\n\n'
-                '- QualityCore website inbox' % ('is' if n == 1 else 'are', n, '' if n == 1 else 's', link))
-        c.execute('INSERT INTO mail_outbox(kind, user_id, to_email, to_name, subject, body, link, status, created, created_by) '
-                  "VALUES('contact', NULL, ?, 'Derek Druer', 'New message from the tkotrss.com contact form', ?, '', "
-                  "'waiting', ?, 'website')", (NOTIFY_TO, body, S.now()))
+        for to, who in NOTIFY_TO:
+            if c.execute("SELECT 1 FROM mail_outbox WHERE kind='contact' AND status='waiting' AND lower(to_email)=?",
+                         (to.lower(),)).fetchone():
+                continue
+            body = ('Hi %s,\n\nThere %s %d new message%s from the contact form on tkotrss.com.\n\n'
+                    'Read and answer them here (sign in to QualityCore as an administrator first):\n%s\n\n'
+                    '- QualityCore website inbox' % (who.split()[0], 'is' if n == 1 else 'are', n, '' if n == 1 else 's', link))
+            c.execute('INSERT INTO mail_outbox(kind, user_id, to_email, to_name, subject, body, link, status, created, created_by) '
+                      "VALUES('contact', NULL, ?, ?, 'New message from the tkotrss.com contact form', ?, '', "
+                      "'waiting', ?, 'website')", (to, who, body, S.now()))
     except Exception as e:  # a notice that cannot be queued never loses the message itself
         print('contact notice not queued: %s' % e)
 

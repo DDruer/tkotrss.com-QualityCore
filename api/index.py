@@ -62,6 +62,19 @@ class handler(Base):
             S.db()  # make sure the per-thread connection exists
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
+        if self.path.split('?')[0].rstrip('/') == '/api/site-version' and method == 'GET':
+            # what is running right now, from the hosting's own build details (the admin panel's change log checks
+            # its list against this); the same facts are public in the GitHub repository
+            env = os.environ.get
+            return self._json(200, {
+                'commit': env('VERCEL_GIT_COMMIT_SHA') or None,
+                'message': (env('VERCEL_GIT_COMMIT_MESSAGE') or '').split('\n')[0] or None,
+                'author': env('VERCEL_GIT_COMMIT_AUTHOR_NAME') or None,
+                'login': env('VERCEL_GIT_COMMIT_AUTHOR_LOGIN') or None,
+                'branch': env('VERCEL_GIT_COMMIT_REF') or None,
+                'repo': ('%s/%s' % (env('VERCEL_GIT_REPO_OWNER'), env('VERCEL_GIT_REPO_SLUG'))) if env('VERCEL_GIT_REPO_SLUG') else None,
+                'host': 'Vercel', 'project': 'qualitycore', 'environment': env('VERCEL_ENV') or None,
+                'region': env('VERCEL_REGION') or None, 'deployment': env('VERCEL_DEPLOYMENT_ID') or None})
         try:
             if qc_contact.handle(S, self, method):  # the tkotrss.com contact form and its inbox (no company needed)
                 return

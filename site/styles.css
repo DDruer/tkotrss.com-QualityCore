@@ -305,3 +305,5 @@ body[data-page=home] .homeicon{color:var(--blue);box-shadow:inset 0 -4px 0 var(-
 @media (min-width:1100px){.progcards{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.pcard{padding:18px}.pcard h3{font-size:17px}.pcard p{font-size:14px}}
 @media (max-width:860px){.homeicon{width:38px}.prog .pl b{font-size:10px}.prog>button,.plink{padding:5px 1px}}
 @media (max-width:860px){.progs{grid-template-columns:38px repeat(5,minmax(0,1fr))}.prog:last-child{border-right:0}}
+.pointup{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-left:4px solid var(--sun);border-radius:12px;padding:10px 14px;font-weight:700;color:var(--deep);max-width:640px}
+.pointup span{font-size:22px;color:var(--blue2)}

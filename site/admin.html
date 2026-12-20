@@ -11,6 +11,15 @@
 .adm{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:10px 0 30px}
 .adm .card{display:flex;flex-direction:column;gap:8px}.adm .card img{width:46px;height:46px}
 .adm .card a.btn{text-align:center}.adm .card ul{margin:0;padding-left:18px;font-size:14px}.adm small{color:#667}
+.hostgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-bottom:14px}
+.hostgrid div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+.hostgrid b{display:block;color:var(--deep)}.hostgrid span{display:block;font-size:14px;color:var(--muted)}
+.logbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.logt td{font-size:14px}.logt td:nth-child(3){min-width:320px}
+.logt details summary{cursor:pointer;color:var(--blue2);font-size:13px;margin-top:4px}
+.logt details pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--soft);padding:8px;border-radius:8px;margin:6px 0 0}
+.run{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;font-weight:800;white-space:nowrap}
+.run.now{background:#e3f6e8;color:#17602d}.run.old{background:var(--soft);color:var(--muted)}.run.wait{background:var(--sun2);color:#7a4600}
 </style>
 </head><body data-page="admin">
 <!--#header-->
@@ -61,6 +70,16 @@
     </div>
   </div>
 </div></section>
+
+<section class="band soft" id="changes"><div class="wrap">
+  <div class="sec-head"><div class="eyebrow">Change log</div><h2>What changed, who changed it, and what is running</h2>
+    <p>Every update to the website and QualityCore, newest first, checked against what the site is running right now. It refreshes on its own every few minutes.</p></div>
+  <div class="hostgrid" id="host"><p class="small">Checking what is running…</p></div>
+  <div class="logbar"><span id="log-status" class="small">Loading the change log…</span><button class="btn ghost" type="button" id="log-refresh">Refresh now</button></div>
+  <div class="scroll"><table class="price logt" id="log"><thead><tr><th>When</th><th>Program</th><th>What changed</th><th>Who</th><th>Running?</th></tr></thead><tbody></tbody></table></div>
+  <p class="small" style="margin-top:10px">Not recorded yet: the computer's MAC address and IP address for each update, and FlexERP and RSS portal updates. Those need a small script on the computers used for updates and a read-only Vercel access token.</p>
+</div></section>
 </main>
 <!--#footer-->
+<script src="/site/admin-log.js" defer></script>
 </body></html>

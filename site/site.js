@@ -126,6 +126,24 @@
     }, 'quote request');
   });
 
+  // home page question box: up to 1,000 words, to Christina Kan and Derek Druer (department "General question")
+  const qf = $('#question-form');
+  if (qf) {
+    const words = t => (t.trim().match(/\S+/g) || []).length;
+    const msg = $('#qq-msg'), cnt = $('#qq-count');
+    const upd = () => { const n = words(msg.value); cnt.textContent = n.toLocaleString() + ' / 1,000 words'; cnt.style.color = n > 1000 ? '#b4231a' : ''; };
+    msg.addEventListener('input', upd);
+    qf.addEventListener('reset', () => setTimeout(upd, 0));
+    qf.addEventListener('submit', e => {
+      e.preventDefault();
+      send(qf, (d, miss) => {
+        if (!d.message) miss.push('your message');
+        else if (words(d.message) > 1000) miss.push('a message of 1,000 words or fewer');
+        return { department: 'General question', message: d.message };
+      }, 'question');
+    });
+  }
+
   const grant = $('#grant-form');
   if (grant) grant.addEventListener('submit', e => {
     e.preventDefault();

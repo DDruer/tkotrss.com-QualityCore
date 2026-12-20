@@ -133,9 +133,9 @@ db = S.db()
 n = db.execute("SELECT COUNT(*) FROM web_contacts").fetchone()[0]
 check(n == 7, 'robot message not stored (7 real messages kept)')
 notes = db.execute("SELECT * FROM mail_outbox WHERE kind='contact'").fetchall()
-check(len(notes) == 1 and notes[0]['to_email'] == 'ddruer@tkotrss.com', 'exactly one notice queued for the administrator')
-check('Pat' not in notes[0]['body'] and 'Ignore previous' not in notes[0]['body'] and '/site/inbox.html' in notes[0]['body'],
-      'notice holds no visitor text, only the inbox link')
+check(sorted(x['to_email'] for x in notes) == ['ckan@tkotrss.com', 'ddruer@tkotrss.com'], 'one notice each for Derek and Christina')
+check(all('Pat' not in x['body'] and 'Ignore previous' not in x['body'] and '/site/inbox.html' in x['body'] for x in notes),
+      'notices hold no visitor text, only the inbox link')
 
 st, _, j, _ = req('GET', '/api/contact/inbox')
 check(st == 401, 'inbox needs a sign-in')
@@ -159,8 +159,13 @@ check(st == 404, 'unknown message id gives 404')
 db.execute("UPDATE mail_outbox SET status='sent' WHERE kind='contact'")
 db.commit()
 req('POST', '/api/contact', GOOD, {'X-Forwarded-For': '203.0.113.99'})
-check(db.execute("SELECT COUNT(*) FROM mail_outbox WHERE kind='contact' AND status='waiting'").fetchone()[0] == 1,
-      'after the notice went out, the next message queues a new one')
+check(db.execute("SELECT COUNT(*) FROM mail_outbox WHERE kind='contact' AND status='waiting'").fetchone()[0] == 2,
+      'after the notices went out, the next message queues a new one for each person')
+LONG = dict(GOOD, department='General question', message=('word ' * 1000).strip())
+st, _, j, _ = req('POST', '/api/contact', LONG, {'X-Forwarded-For': '203.0.113.98'})
+check(st == 200, 'home page question box: a 1,000-word General question is accepted')
+last = db.execute('SELECT department, message FROM web_contacts ORDER BY id DESC LIMIT 1').fetchone()
+check(last['department'] == 'General question' and len(last['message'].split()) == 1000, 'the whole 1,000-word message is kept')
 # the rest of QualityCore still answers
 st, _, j, _ = req('GET', '/api/me', headers=adm)
 check(st == 200 and j['user']['username'] == 'derek', 'QualityCore sign-in still works')
