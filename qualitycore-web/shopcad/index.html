@@ -282,7 +282,7 @@ window.QCPanels=function(page){
   if (sq.get('pn')) {
     window.SHOPCAD_OPEN = { pn: sq.get('pn'), rev: sq.get('rev') || '', desc: sq.get('desc') || '', customer: sq.get('customer') || '' };
     // from the part's Drawings tab: open a Shop CAD drawing (dwg) or bring in an uploaded drawing file (imp = file id, rec = its part_drawings line)
-    ['qc', 'dwg', 'imp', 'rec', 'kind', 'name', 'purpose', 'op'].forEach(k => { if (sq.get(k)) window.SHOPCAD_OPEN[k] = sq.get(k); });
+    ['qc', 'dwg', 'imp', 'rec', 'kind', 'name', 'purpose', 'op', 'adddept', 'blank'].forEach(k => { if (sq.get(k)) window.SHOPCAD_OPEN[k] = sq.get(k); });
   }
 
   /* ---------- shared documents (drawings, parts, pis): QualityCore /api/shopcad, checked every few seconds ---------- */
@@ -1089,6 +1089,14 @@ async function importExisting(pid,w){const p=parts[pid],fid=String(w.imp),kind=w
 /* opened from a QualityCore part: show it in the tree, or start New part with its details filled in */
 function openWanted(){const w=window.SHOPCAD_OPEN;if(!w||!partsLoaded)return;window.SHOPCAD_OPEN=null;const U=x=>String(x||'').trim().toUpperCase();
  let k=Object.keys(parts).find(i=>U(parts[i].pn)===U(w.pn)&&U(parts[i].rev)===U(w.rev));showView('parts');
+ /* from the Part Insp. Standard: a department was picked - open (or add) that operation print, or start the stamping blank (Op 10) */
+ if(w.adddept||w.blank){(async()=>{try{if(!dbh)throw new Error('saving is not available in this view');if(!k)k=await quickPart(w);const p=parts[k];selNode=k;open_[k]=true;
+  const wait=async id=>{const t0=Date.now();while(!drawings[id]&&Date.now()-t0<10000)await new Promise(r=>setTimeout(r,250));await openDrawing(id);const t1=Date.now();while(dw?.id!==id&&Date.now()-t1<5000)await new Promise(r=>setTimeout(r,100))};
+  if(w.blank){renderParts();await wait(p.masterDwg);const has=dw&&(dw.ents.some(e=>e.t!=='bal'&&e.l!=='BALLOON')||dw.under?.on);
+   if(!has){toast('Load the customer print on the master first (Load master), then press Stamping blank: the blank print becomes the Op 10 print.');sbLinkPart=k;return}
+   sbLinkPart=k;await sbOpen();return}
+  const kk=w.adddept;if(!DEPTS[kk])return;if(!p.depts?.[kk]?.dwg)await addDept(k,kk);open_[k+'/'+kk]=true;renderParts();await wait(p.depts[kk].dwg);toast(`Op ${DEPTS[kk].op} ${DEPTS[kk].dept} print: draw or load it here; it shows on the Part Insp. Standard`)}
+  catch(e){toast('Could not open the print: '+(e?.message||e))}})();return}
  if(w.dwg){(async()=>{if(k){selNode=k;open_[k]=true;renderParts()}const t0=Date.now();while(!drawings[w.dwg]&&Date.now()-t0<10000)await new Promise(r=>setTimeout(r,250));openDrawing(w.dwg)})();return}
  if(w.imp){(async()=>{try{if(!dbh)throw new Error('saving is not available in this view');if(!k)k=await quickPart(w);await importExisting(k,w)}catch(e){toast('Could not open the drawing: '+(e?.message||e))}})();return}
  if(k){selNode=k;open_[k]=true;return}
@@ -1702,6 +1710,12 @@ function drawSb(){if(sbk&&dw?.id===sbk.src){ctx.save();ctx.strokeStyle='#ff7a00'
 /* data kept with the new drawings */
 function sbData(){const chars=sbk.chars.filter(c=>c.on).map(c=>({...c}));const G={...sbk.G};delete G.ids;
  return{G,chars,def:sbk.def,pos:sbk.pos,src:sbk.src,srcName:sbk.srcName,notes:sbk.notes||[],scale:sbk.S,made:new Date().toISOString()}}
+let sbLinkPart=null;   // set when the Part Insp. Standard asked for the stamping blank: the blank print made from that part's master becomes its Op 10 print
+async function sbLinkBlank(pid,id){const p=parts[pid];if(!p||!dbh)return;const old=p.depts?.blank||{},pis=old.pis||pid+'--blank';
+ if(!pisDocs[pis])await dbh.doc('pis/'+pis).set({part:pid,dept:'blank',machine:'',rows:[],checklist:CHECK.blank,at:Date.now()});
+ const depts={...(p.depts||{}),blank:{...old,dwg:id,pis}};await dbh.doc('parts/'+pid).update({depts});p.depts=depts;
+ if(drawings[id]?.data){drawings[id].data.part=pid;drawings[id].data.dept='blank'}if(dw&&dw.id===id){dw.part=pid;dw.dept='blank';await save()}
+ sbLinkPart=null;renderParts();toast('The stamping blank print is now the Op 10 Blank & Hole Cut print')}
 async function sbSave(name,doc){const id=uniqueId(name);doc.name=name;doc.tok=rid();doc.at=Date.now();
  if(dbh)await dbh.doc('drawings/'+id).set(JSON.parse(JSON.stringify(doc)));drawings[id]={name,data:doc};sel.clear();loadDoc(id,doc);renderDwgSel();showView('cad');if(!dbh)save();requestAnimationFrame(zoomExt);return id}
 const SB_LAYERS=(xs)=>[['0',7],['BORDER',7],['TITLE',7],['TABLE',7],['NOTES',7],...xs].map(([n,c,lt,on])=>({name:n,col:c,on:on!==false,lt:lt||'CONTINUOUS'}));
@@ -1709,7 +1723,7 @@ const sbBase=n=>String(n||'drawing').replace(/\s*·\s*(STAMPING BLANK|CHECK TEMP
 
 /* ---------- the stamping blank print ---------- */
 $('#sbMake').onclick=async()=>{if(!sbk?.G)return toast(sbk?.err||'Pick the part on the print first');const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
- try{const doc=sbBlankDoc(data);await sbSave(`${sbBase(sbk.srcName)} · STAMPING BLANK`,doc);sbClose();toast('Stamping blank print made: Stamping blank again turns it into a check template');log(`Stamping blank: ${data.chars.length} characteristics`)}
+ try{const lk=sbLinkPart&&dw?.part===sbLinkPart?sbLinkPart:null,doc=sbBlankDoc(data);const nid=await sbSave(`${sbBase(sbk.srcName)} · STAMPING BLANK`,doc);sbClose();if(lk)await sbLinkBlank(lk,nid);toast('Stamping blank print made: Stamping blank again turns it into a check template');log(`Stamping blank: ${data.chars.length} characteristics`)}
  catch(e){console.error(e);toast('Could not make the blank print: '+(e.message||e))}};
 function sbBlankDoc(data){const G=data.G,ch=data.chars,E=[],part=dw.part?parts[dw.part]:null;
  const T=(s,p,h,l,ha,va,rot)=>E.push({id:rid(),t:'text',l:l||'NOTES',p,h,s:String(s),ha:ha||0,va:va||0,rot:rot||0}),Lx=(a,b,l)=>E.push({id:rid(),t:'line',l:l||'TITLE',a,b}),PL=(pts,l,closed)=>E.push({id:rid(),t:'poly',l,closed:closed!==false,pts});

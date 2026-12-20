@@ -1283,7 +1283,9 @@ for n in os.listdir('/data'):
       steps(['Open the part and click the <b>Drawings</b> tab. <b>⬆ Upload drawing</b> adds a PDF, DXF or picture; choose what it is <b>Used for</b> and the operation.', 'Click a drawing to view it, <b>⬇ Download</b> to save it, <b>↗ New tab</b> to open it full size, or <b>📐 Open in Shop CAD</b> to balloon or mark it up. A customer print opened in Shop CAD becomes the part\'s master drawing when it has none; any other drawing becomes one of the part\'s <b>Own drawings</b> in Shop CAD.', 'The Characteristics, PPAP, Dimensional, Part Insp. Standard and Work Instructions tabs show a drawing bar at the top: view or download the drawing for that job, or upload one straight from there.', 'In Shop CAD, <b>Import own drawing…</b> (on the part, the PPAP part layout, the ballooned master or an operation folder) brings in your own drawing for that process; it is listed on the Drawings tab as well. Own drawings can be picked on the Part Insp. Standard and Work Instructions sheets.', '<b>✎</b> opens the drawing line: change its details, attach a newer file or remove it.'])),
     S('tab-inspection_standard', 'Part Inspection Standard', ['part inspection standard', 'inspection standard'],
       `<p>One inspection sheet per drawing, laid out like the shop's master Part Inspection Standard (Word template): work center, job header from the router, the ballooned 2D drawing, the dimensional inspection log (Dim. #, USL, LSL, Op/Dept, actual, pass/fail, verified by), the quality check section and the final lot disposition. Everything on the sheet is edited in place and saved as you type (when you leave a box).</p>` +
-      steps(['Pick the drawing in <b>Part / sub-part drawing</b>: the Shop CAD master (customer print) or an operation print of this part, or of a sub-part (a Shop CAD part number starting with this one, e.g. 12345-01). The ballooned print shows in section 2.', 'Pick a balloon in <b>Balloon elements</b> (or "All balloons not on this sheet yet") and click <b>＋ Add to sheet</b>. Limits, spec and gauge come from the Characteristics tab for the same balloon number; a control-plan line for that balloon moves onto the drawing.', 'Fill in the header, results and sign-off directly on the sheet. <b>⋯</b> opens a line with every field; <b>🖨 Print sheet</b> prints it in the same layout; <b>☰ Table view</b> lists every line of every drawing.', 'Lines made by <b>🔄 Sync from control plan</b> appear under "Whole part" until you add their balloon to a drawing.'])),
+      steps(['Pick the drawing in <b>Part / sub-part drawing</b>: the Shop CAD master (customer print) or an operation print of this part, or of a sub-part (a Shop CAD part number starting with this one, e.g. 12345-01). The ballooned print shows in section 2.', 'Pick a balloon in <b>Balloon elements</b> (or "All balloons not on this sheet yet") and click <b>＋ Add to sheet</b>. Limits, spec and gauge come from the Characteristics tab for the same balloon number; a control-plan line for that balloon moves onto the drawing.', 'Fill in the header, results and sign-off directly on the sheet. <b>⋯</b> opens a line with every field; <b>🖨 Print sheet</b> prints it in the same layout; <b>☰ Table view</b> lists every line of every drawing.', 'Lines made by <b>🔄 Sync from control plan</b> appear under "Whole part" until you add their balloon to a drawing.',
+      '<b>⬆ Import</b> brings lines in from an Excel sheet (.xlsx), a CSV file, cells pasted from Excel or a Word PIS (.docx); headings are matched by name, and lines with the same Dim. # are updated instead of copied.',
+      'Picking the <b>work center / department</b> picks that operation\'s print. If the part has none yet, add one in Shop CAD or upload one; for Op 10 Blank &amp; Hole Cut, <b>Create the stamping blank print</b> makes it from the customer print.'])),
     S('tab-work_instructions', 'Work Instructions', ['work instructions'],
       `<p>One work-instruction sheet per drawing, in the same layout as the Part Inspection Standard: work center, job header, the ballooned 2D drawing, the instruction steps per balloon (instruction, spec, control method, reaction plan, Op/Dept, verified by), operator checks and sign-off. Everything is edited in place on the sheet.</p>` +
       steps(['Pick the part or sub-part drawing (Shop CAD master or operation print) in <b>Part / sub-part drawing</b>.', 'Pick a balloon in <b>Balloon elements</b> and click <b>＋ Add to sheet</b>, then write the step-by-step instruction for it.', '<b>🔄 Sync from control plan</b> still brings in Control Plan lines ticked "Add to Work Instructions"; they show under "Whole part" until added to a drawing.'])),
@@ -3008,6 +3010,125 @@ for n in os.listdir('/data'):
   const SC_DEPTS = { blank: { op: 10, dept: 'Blank & Hole Cut', code: 'B' }, press: { op: 20, dept: 'Press', code: 'P' },
     fab: { op: 30, dept: 'CNC / Fabrication / Drill Press / Assembly / Welding', code: 'F' }, coat: { op: 40, dept: 'Coatings', code: 'C' } };
   const sheetTable = {};
+  /* ⬆ Import on the Part Insp. Standard / Work Instructions sheet: read Excel (.xlsx), CSV / pasted cells or the tables of a Word
+     PIS (.docx) into grids, find the heading row and map its columns onto the sheet's columns by name. */
+  let jszipP = null;
+  function jszipLib() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    return jszipP || (jszipP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+      s.onload = () => ok(window.JSZip); s.onerror = () => { jszipP = null; no(new Error('Could not load the Excel / Word reader')); }; document.head.appendChild(s); }));
+  }
+  const xmlOf = t => new DOMParser().parseFromString(t, 'application/xml');
+  function parseCells(text) {
+    const first = text.split(/\r?\n/).find(l => l.trim()) || '', cnt = c => first.split(c).length - 1;
+    const d = cnt('\t') ? '\t' : cnt(';') > cnt(',') ? ';' : ',', out = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"' && cell === '') q = true;
+      else if (ch === d) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); out.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell !== '' || row.length) { row.push(cell); out.push(row); }
+    return out;
+  }
+  async function sheetGrids(f) {
+    const nm = f.name.toLowerCase();
+    if (/\.xls$/.test(nm)) throw new Error('Old .xls files cannot be read here: save it as .xlsx or CSV in Excel first.');
+    if (/\.(xlsx|xlsm)$/.test(nm)) {
+      const Z = await (await jszipLib()).loadAsync(await f.arrayBuffer()), rd = async n => { const z = Z.file(n); return z ? xmlOf(await z.async('string')) : null; };
+      const ssd = await rd('xl/sharedStrings.xml'), ss = ssd ? [...ssd.getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+      const wb = await rd('xl/workbook.xml'), rels = await rd('xl/_rels/workbook.xml.rels'), rel = {};
+      if (!wb || !rels) throw new Error('This is not an Excel workbook.');
+      [...rels.getElementsByTagName('Relationship')].forEach(r => { rel[r.getAttribute('Id')] = r.getAttribute('Target'); });
+      const out = [];
+      for (const sh of wb.getElementsByTagName('sheet')) {
+        let tg = rel[sh.getAttribute('r:id')]; if (!tg) continue;
+        tg = tg.replace(/^\//, ''); if (!tg.startsWith('xl/')) tg = 'xl/' + tg;
+        const d = await rd(tg); if (!d) continue;
+        const grid = [];
+        for (const row of d.getElementsByTagName('row')) {
+          const r = []; let auto = 0;
+          for (const c of row.getElementsByTagName('c')) {
+            const ref = (c.getAttribute('r') || '').replace(/\d+/g, ''); let ci = auto;
+            if (ref) { ci = 0; for (const ch of ref) ci = ci * 26 + ch.charCodeAt(0) - 64; ci--; }
+            auto = ci + 1;
+            const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+            let val = t === 's' ? (v ? ss[+v.textContent] || '' : '') : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : (v ? v.textContent : '');
+            if (!t || t === 'n') { if (val !== '' && isFinite(+val)) val = String(+(+val).toPrecision(12)); }
+            r[ci] = val;
+          }
+          grid[(+row.getAttribute('r') || grid.length + 1) - 1] = Array.from(r, x => x == null ? '' : x);
+        }
+        out.push({ name: sh.getAttribute('name') || 'Sheet', grid: Array.from(grid, x => x || []) });
+      }
+      return out;
+    }
+    if (/\.docx$/.test(nm)) {
+      const Z = await (await jszipLib()).loadAsync(await f.arrayBuffer()), z = Z.file('word/document.xml');
+      if (!z) throw new Error('This is not a Word document.');
+      const d = xmlOf(await z.async('string')), kids = (n, t) => [...n.childNodes].filter(x => x.nodeName === t);
+      return [...d.getElementsByTagName('w:tbl')].map((tb, i) => ({ name: 'Word table ' + (i + 1),
+        grid: kids(tb, 'w:tr').map(tr => kids(tr, 'w:tc').map(tc => [...tc.getElementsByTagName('w:p')].map(pp => [...pp.getElementsByTagName('w:t')].map(t => t.textContent).join('')).join(' ').trim())) }));
+    }
+    return [{ name: f.name, grid: parseCells((await f.text()).replace(/^\uFEFF/, '')) }];
+  }
+  const normHead = s => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').replace(/[:*]+$/, '').trim();
+  // [field, heading pattern, label, extra (not a sheet column)] - matched in this order
+  const IMPORT_PIS = [['char_no', /^(dim\.? ?(#|no\.?|number)?|dim(ension)? ?(#|no\.?|number)|balloon( ?(#|no\.?))?|item( ?(#|no\.?))?|#|no\.?|char(acteristic)?\.? ?(#|no\.?))$/, 'Dim. #'],
+    ['characteristic', /characteristic|description|feature|requirement|callout|^dimension$/, 'Characteristic'],
+    ['tol_plus', /^(\+ ?tol(erance)?\.?|tol(erance)?\.? ?\(?\+\)?|upper tol(erance)?|plus tol(erance)?|tol(erance)? plus)$/, '+ Tol', 1],
+    ['tol_minus', /^(- ?tol(erance)?\.?|tol(erance)?\.? ?\(?-\)?|lower tol(erance)?|minus tol(erance)?|tol(erance)? minus)$/, '- Tol', 1],
+    ['nominal', /^(nominal|nom\.?|target|basic|nominal value)$/, 'Nominal', 1],
+    ['usl', /usl|upper|max|spec|drawing/, 'USL / Drawing Spec'], ['lsl', /lsl|lower|\bmin\b|minimum|toleran/, 'LSL / Tolerance'],
+    ['tol', /^(tol\.?|tolerance|±.*)$/, 'Tolerance', 1],
+    ['eval_method', /gauge|gage|method|instrument|equipment/, 'Gauge'], ['frequency', /freq|sample|interval/, 'Frequency'],
+    ['op_dept', /\bop\b|dept|operation|work ?cent/, 'Op/Dept'], ['actual', /actual|result|reading|measured/, 'Actual Result'],
+    ['pass_fail', /pass|fail|accept|reject|status/, 'Pass / Fail'], ['verified_by', /verif|inspector|initial|checked|sign/, 'Verified By']];
+  const IMPORT_WI = [['char_no', /^(step|dim\.?)( ?(\/ ?dim\.?)? ?(#|no\.?|number))?$|^(#|no\.?|item|balloon)( ?(#|no\.?))?$/, 'Step / Dim. #'],
+    ['title', /title|instruction|description|operation|task/, 'Instruction'], ['steps_text', /steps?|detail|how/, 'Step-by-step'],
+    ['spec', /spec|requirement|toleran/, 'Specification'], ['control_method', /control|method|gauge|gage/, 'Control method'],
+    ['reaction_plan', /reaction|out of spec/, 'Reaction if out of spec'], ['op_dept', /\bop\b|dept|work ?cent/, 'Op/Dept'], ['verified_by', /verif|initial|checked|sign/, 'Verified By']];
+  function importMap(grids, F) {
+    let best = null;
+    grids.forEach(g => {
+      for (let r = 0; r < Math.min(g.grid.length, 40); r++) {
+        const cols = {};
+        (g.grid[r] || []).forEach((h, c) => { const t = normHead(h); if (!t || t.length > 60) return; const f = F.find(([k, re]) => cols[k] == null && re.test(t)); if (f) cols[f[0]] = c; });
+        const score = Object.keys(cols).length;
+        if (score >= 2 && cols[F[1][0]] != null && (!best || score > best.score)) best = { name: g.name, r, cols, score, grid: g.grid };
+      }
+    });
+    if (!best) {   // no heading row: the columns in the sheet's own order
+      const g = grids.find(x => x.grid.some(r => r && r.some(v => String(v).trim()))); if (!g) return null;
+      const cols = {}; F.filter(f => !f[3]).forEach(([k], i) => { cols[k] = i; });
+      best = { name: g.name, r: -1, cols, score: 0, grid: g.grid, guessed: true };
+    }
+    const num = v => { const t = String(v == null ? '' : v).replace(/[±\s]/g, '').replace(',', '.'); return /^[+-]?\d*\.?\d+$/.test(t) ? +t : null; };
+    const dps = xs => Math.max(0, ...xs.map(x => (String(x || '').split('.')[1] || '').replace(/\D.*$/, '').length));
+    const head = best.r >= 0 ? best.grid[best.r] : [], rows = [];
+    // a plain "Tolerance" column next to a Nominal column is the ± tolerance, not the LSL
+    if (best.cols.nominal != null && best.cols.lsl != null && best.cols.usl == null && /^(tol\.?|tolerance)$/.test(normHead(head[best.cols.lsl]))) { best.cols.tol = best.cols.lsl; delete best.cols.lsl; }
+    for (let r = best.r + 1; r < best.grid.length; r++) {
+      const row = best.grid[r] || [], o = {};
+      Object.entries(best.cols).forEach(([k, c]) => { const v = String(row[c] == null ? '' : row[c]).replace(/\s+/g, ' ').trim(); if (v) o[k] = v; });
+      const ks = Object.keys(o);
+      if (!ks.length || (ks.length === 1 && ks[0] === 'char_no')) continue;
+      if (!best.guessed && Object.values(best.cols).filter(c => normHead(row[c]) && normHead(row[c]) === normHead(head[c])).length >= 2) continue;   // heading repeated on a new page
+      const nom = num(o.nominal);
+      if (o.nominal && !o.usl && !o.lsl) {
+        let up = num(o.tol_plus), lo = num(o.tol_minus);
+        if (up == null && lo == null && num(o.tol) != null) up = lo = num(o.tol);
+        if (nom != null && (up != null || lo != null)) { const dp = dps([o.nominal, o.tol_plus, o.tol_minus, o.tol]); o.usl = (nom + Math.abs(up || 0)).toFixed(dp); o.lsl = (nom - Math.abs(lo || 0)).toFixed(dp); }
+        else { o.usl = o.nominal; if (o.tol) o.lsl = o.tol; }
+      }
+      ['nominal', 'tol_plus', 'tol_minus', 'tol'].forEach(k => delete o[k]);
+      if (o.pass_fail) o.pass_fail = /^(p|pass|ok|acc|accept|y|yes|✓)/i.test(o.pass_fail) ? 'Pass' : /^(f|fail|ng|rej|reject|n|no|✗|x)$/i.test(o.pass_fail) || /^(fail|rej)/i.test(o.pass_fail) ? 'Fail' : '';
+      rows.push(o);
+    }
+    return { name: best.name, guessed: !!best.guessed, cols: best.cols, head, rows };
+  }
   async function inspSheet(el, pid, p, mod, H) {
     const PIS = mod === 'inspection_standard', K = PIS ? 'PIS' : 'WI';
     if (sheetTable[mod]) {
@@ -3229,7 +3350,7 @@ for n in os.listdir('/data'):
           <label class="sh-lab">Part / sub-part drawing ${dsel}</label>
           <label class="sh-lab">Balloon elements <span class="sh-pickrow"><select id="sh-bal"></select><button id="sh-add" class="primary">＋ Add to sheet</button></span></label>
           <span class="sh-btns"><button id="sh-sync" title="Re-create lines from Control Plan rows with the checkbox ticked">🔄 Sync from control plan</button>
-          ${canRow ? '<button id="sh-blank">＋ Blank line</button>' : ''}${PIS ? '<button id="sh-docx" class="primary" title="This sheet and the ballooned print in the Part Inspection Standard Word file (the customer\'s layout when it has one)">⬇ Word PIS (.docx)</button><button id="sh-tpl" title="The master PIS template, and this customer\'s own layout">📄 PIS layout…</button>' : ''}<button id="sh-print">🖨 Print sheet</button><button id="sh-table">☰ Table view</button>
+          ${canRow ? '<button id="sh-blank">＋ Blank line</button><button id="sh-imp" title="Bring lines in from Excel (.xlsx), CSV, cells pasted from Excel, or a Word PIS (.docx)">⬆ Import</button>' : ''}${PIS ? '<button id="sh-docx" class="primary" title="This sheet and the ballooned print in the Part Inspection Standard Word file (the customer\'s layout when it has one)">⬇ Word PIS (.docx)</button><button id="sh-tpl" title="The master PIS template, and this customer\'s own layout">📄 PIS layout…</button>' : ''}<button id="sh-print">🖨 Print sheet</button><button id="sh-table">☰ Table view</button>
           ${sel && dinfo[sel] && dinfo[sel].part ? `<a class="btn" href="#/shopcad/open?${esc(new URLSearchParams({ pn: dinfo[sel].pn || '', rev: dinfo[sel].rev || '' }).toString())}">📐 Open in Shop CAD</a>` : ''}<span id="sh-saved" class="small" style="color:var(--green)"></span></span></div>
         <div id="sh-sel" class="sh-selbar noprint"></div>
         ${groups.length ? '' : `<p class="small muted noprint">No Shop CAD drawings for ${esc(p.part_no)} yet. Use 📐 Shop CAD drawings (top right) to load the customer print, balloon it and add operation prints; they appear in the drawing list here, with sub-parts (part numbers starting ${esc(p.part_no)}-…).</p>`}
@@ -3269,6 +3390,7 @@ for n in os.listdir('/data'):
       $('#sh-bal').onchange = e => { pick = e.target.value; showPick(); const tr = pick && pick !== '*' && $(`#sh-rows tr[data-n="${CSS.escape(pick)}"]`); if (tr) tr.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
       $('#sh-add').onclick = async () => { const L = balloonList(); const todo = pick === '*' ? L.filter(b => !b.on) : L.filter(b => b.n === pick && !b.on); if (!todo.length) return; $('#sh-add').disabled = true; await addBalloons(todo); };
       $('#sh-sync').onclick = async () => { try { const r = await syncDocs(pid); QC.toast('Synced from control plan: ' + (PIS ? r.inspection : r.work_instructions) + ' new lines (shown under "Whole part" until added to a drawing).', 'ok'); await reload(); } catch (e) { QC.toast(e.message, 'err'); } };
+      if ($('#sh-imp')) $('#sh-imp').onclick = () => importLines();
       if ($('#sh-blank')) $('#sh-blank').onclick = async () => { const i2 = info(); try { await QC.api('POST', 'm/' + mod, Object.assign({ part_id: pid, drawing: sel, station: hv('work_center') || i2.wc || '', step_no: i2.op || '', op_dept: i2.code || i2.op || '' }, PIS ? { frequency: 'FP, LP' } : { title: 'New step' })); await reload(); } catch (e) { QC.toast(e.message, 'err'); } };
       $('#sh-table').onclick = () => { sheetTable[mod] = true; QC.route(); };
       $('#sh-print').onclick = () => printSheet();
@@ -3277,7 +3399,7 @@ for n in os.listdir('/data'):
       const sheet = $('#sh-sheet');
       sheet.addEventListener('change', e => {
         const t = e.target;
-        if (t.dataset.h) { saveHead(t.dataset.h, t.value).then(() => { if (['checklist', 'part_no', 'rev', 'job_no'].includes(t.dataset.h)) render(); }); }
+        if (t.dataset.h) { saveHead(t.dataset.h, t.value).then(() => { if (t.dataset.h === 'work_center') deptPrint(t.value); else if (['checklist', 'part_no', 'rev', 'job_no'].includes(t.dataset.h)) render(); }); }
         else if (t.dataset.r) { saveRow(+t.dataset.r, t.dataset.f, t.value).then(() => { if (t.dataset.f === 'char_no') { const tr = t.closest('tr'); tr.dataset.n = t.value.trim(); renderPick(); } }); }
       });
       sheet.addEventListener('click', async e => {
@@ -3288,6 +3410,82 @@ for n in os.listdir('/data'):
           try { await QC.api('DELETE', 'm/' + mod + '/' + d.dataset.del); QC.toast('Deleted.', 'ok'); await reload(); } catch (x) { QC.toast(x.message, 'err'); }
         }
       });
+    }
+    // ---- ⬆ Import: lines from Excel, CSV / pasted cells or a Word PIS onto this sheet (the drawing picked above)
+    async function importLines() {
+      const F = PIS ? IMPORT_PIS : IMPORT_WI, lab = {}; F.forEach(f => { lab[f[0]] = f[2]; });
+      let got = null, tmr = null;
+      const show = (md, m) => {
+        got = m; const box = $('#shi-r', md); if (!box) return;
+        if (!m || !m.rows.length) { box.innerHTML = m ? '<p class="err">No lines found under the headings.</p>' : ''; return; }
+        const keys = Object.keys(m.rows.reduce((a, o) => Object.assign(a, o), {})).sort((a, b) => F.findIndex(f => f[0] === a) - F.findIndex(f => f[0] === b));
+        box.innerHTML = `<p><b>${m.rows.length} line${m.rows.length === 1 ? '' : 's'}</b> found in ${esc(m.name)}${m.guessed ? ' (no heading row: columns read in the sheet\'s order)' : ''}.</p>
+          <div style="overflow:auto;max-height:220px"><table class="grid small"><thead><tr>${keys.map(k => `<th>${esc(lab[k] || k)}</th>`).join('')}</tr></thead>
+          <tbody>${m.rows.slice(0, 8).map(o => '<tr>' + keys.map(k => `<td>${esc(o[k] || '')}</td>`).join('') + '</tr>').join('')}</tbody></table></div>${m.rows.length > 8 ? `<p class="muted">…and ${m.rows.length - 8} more.</p>` : ''}`;
+      };
+      const readText = md => { const t = $('#shi-t', md).value; show(md, t.trim() ? importMap([{ name: 'the pasted cells', grid: parseCells(t) }], F) : null); };
+      await QC.modal('Import lines onto this sheet', `<p class="small">Lines go onto <b>${esc(info().label)}</b>. Choose an Excel sheet (.xlsx), a CSV file or a Word PIS (.docx), or copy the cells in Excel and paste them below.
+          Headings are matched by name (${F.filter(f => !f[3]).map(f => esc(f[2])).join(', ')}${PIS ? '; Nominal with ± / + / - Tolerance columns become USL and LSL' : ''}). With no heading row the columns are read in the sheet's order.</p>
+        <input type="file" id="shi-f" accept=".xlsx,.xlsm,.csv,.tsv,.txt,.docx"><p class="small muted">or paste cells from Excel:</p><textarea id="shi-t" style="min-height:110px"></textarea>
+        <label class="small"><input type="checkbox" id="shi-u" checked> Update lines already on this sheet with the same ${PIS ? 'Dim. #' : 'step / Dim. #'} (instead of adding a copy)</label><div id="shi-r" class="small"></div>`,
+      [{ label: 'Close', value: null }, {
+        label: 'Import', cls: 'primary', onClick: async md => {
+          if (!got || !got.rows.length) { QC.toast('Choose a file or paste cells first.', 'err'); return false; }
+          const i0 = info(), base = { part_id: pid, drawing: sel, station: hv('work_center') || i0.wc || '', step_no: i0.op || '', op_dept: i0.code || i0.op || '' };
+          const upd = $('#shi-u', md).checked, have = {}; cur().forEach(r => { const k = String(r.char_no || '').trim(); if (k && !have[k]) have[k] = r; });
+          let nAdd = 0, nUpd = 0; const errs = [];
+          $('#shi-r', md).innerHTML = '<p class="muted">Importing…</p>';
+          for (const o of got.rows) {
+            const k = String(o.char_no || '').trim(), old = upd && k && have[k];
+            try {
+              if (old) {
+                const body = {}; Object.keys(o).forEach(f => { if (String(old[f] == null ? '' : old[f]) !== o[f]) body[f] = o[f]; });
+                if (Object.keys(body).length) { body.version = old.version; await QC.api('PUT', 'm/' + mod + '/' + old.id, body); nUpd++; }
+              } else {
+                const r = await QC.api('POST', 'm/' + mod, Object.assign({}, base, PIS ? { frequency: 'FP, LP' } : { title: o.title || (k ? 'Step ' + k : 'New step') }, o)); nAdd++;
+                if (k) have[k] = Object.assign({ id: r.id, version: r.version || 1 }, base, o);
+              }
+            } catch (e) { errs.push((k ? '#' + k + ': ' : '') + e.message); }
+          }
+          await reload();
+          QC.toast(`Imported: ${nAdd} new line${nAdd === 1 ? '' : 's'}${nUpd ? ', ' + nUpd + ' updated' : ''}.`, errs.length ? 'err' : 'ok');
+          if (errs.length) { $('#shi-r', md).innerHTML = `<p class="err">${errs.length} line${errs.length === 1 ? '' : 's'} not imported:</p><p>${errs.slice(0, 20).map(esc).join('<br>')}</p>`; return false; }
+          return null;
+        }
+      }], { wide: true, onOpen: md => {
+        $('#shi-f', md).onchange = async e => { const f = e.target.files[0]; if (!f) return; $('#shi-r', md).innerHTML = '<p class="muted">Reading ' + esc(f.name) + '…</p>';
+          try { show(md, importMap(await sheetGrids(f), F)); } catch (x) { got = null; $('#shi-r', md).innerHTML = `<p class="err">${esc(x.message)}</p>`; } };
+        $('#shi-t', md).oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => readText(md), 250); };
+      } });
+    }
+    // ---- picking the work center / department picks its print: the print already made for that op, or add one
+    // (Shop CAD), upload one, or (Op 10 Blank & Hole Cut) make the stamping blank print from the customer print
+    async function deptPrint(v) {
+      const s = String(v || '').trim().toLowerCase(); if (!s) return;
+      const n = (/op\s*(\d+)/.exec(s) || [])[1];
+      const k = Object.keys(SC_DEPTS).find(x => (n && String(SC_DEPTS[x].op) === n) || s.includes(SC_DEPTS[x].dept.toLowerCase()));
+      if (!k) return;
+      const D = SC_DEPTS[k], op = String(D.op);
+      if (sel && dinfo[sel] && dinfo[sel].op === op && k !== 'blank') return;
+      const mine = Object.keys(dinfo).filter(id => !dinfo[id].missing && dinfo[id].op === op)
+        .sort((a, b) => (U(dinfo[a].pn) === pn ? 0 : 1) - (U(dinfo[b].pn) === pn ? 0 : 1));
+      const go = id => { sel = id; pick = ''; try { localStorage.setItem(memKey, sel); } catch (x) { } render(); loadDrawing(); };
+      if (k !== 'blank' && mine.length === 1) { if (mine[0] !== sel) { go(mine[0]); QC.toast('Showing the ' + dinfo[mine[0]].label + '.', 'ok'); } return; }
+      const sp = (mine[0] && dinfo[mine[0]].part) || related.find(x => U(x.pn) === pn) || null;
+      const link = extra => '#/shopcad/open?' + new URLSearchParams(Object.assign({ pn: (sp && sp.pn) || p.part_no || '', rev: (sp && sp.rev) || p.rev || '', desc: p.name || '', customer: p.customer || '', qc: String(pid) }, extra)).toString();
+      const canSc = !!QC.perm('parts'), up = document.getElementById('dwb-u');
+      const r = await QC.modal(`Op ${D.op} ${D.dept} print`, `${mine.length ? `<p>Pick the print for this sheet:</p>${mine.map(id => `<p><button data-go="${esc(id)}"${id === sel ? ' class="primary"' : ''}>${esc(dinfo[id].label)}</button></p>`).join('')}`
+          : `<p>${esc(p.part_no)} has no Op ${D.op} ${esc(D.dept)} print yet.</p>`}
+        <p class="small muted">${mine.length ? 'Or add another:' : 'Add one:'}</p>
+        ${k === 'blank' && canSc ? '<p><button data-go="@blank" class="primary">📐 Create the stamping blank print</button> <span class="small muted">from the customer print on the master (Shop CAD Stamping blank); it becomes the Op 10 print</span></p>' : ''}
+        ${canSc && !(k === 'blank' && mine.some(id => dinfo[id].part && U(dinfo[id].pn) === pn)) ? `<p><button data-go="@add">＋ Add an Op ${D.op} print in Shop CAD</button></p>` : ''}
+        ${up ? '<p><button data-go="@up">⬆ Upload a print (PDF, DXF or picture)</button></p>' : ''}`,
+        [{ label: 'Stay on this sheet', value: null }], { onOpen: (m, close) => { m.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => close(b.dataset.go); }); } });
+      if (!r) return;
+      if (r === '@blank') location.hash = link({ blank: '1' });
+      else if (r === '@add') location.hash = link({ adddept: k });
+      else if (r === '@up') { const u = document.getElementById('dwb-u'); if (u) u.click(); }
+      else if (dinfo[r] && r !== sel) go(r);
     }
     // ---- the Word PIS: this sheet + the ballooned print, filled into the master template or the customer's layout
     async function pisDocx() {
