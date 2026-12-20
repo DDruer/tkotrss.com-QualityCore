@@ -77,7 +77,7 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 .tn .tw{width:16px;color:var(--dim);flex:none;text-align:center}.tn svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6}
 .tn .lb{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tn .meta{color:var(--dim);font-size:12px;white-space:nowrap}
 .tn button{min-height:26px;padding:2px 8px;font-size:12.5px}
-.tn.part{font-weight:600}.tn.off .lb{color:var(--dim)}.obsb{font-size:10px;font-weight:700;color:#fff;background:#8a8a8a;border-radius:3px;padding:0 4px;margin-left:4px}
+.tn.part{font-weight:600}.tn.off .lb{color:var(--dim)}.linkp{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:8px 0}.obsb{font-size:10px;font-weight:700;color:#fff;background:#8a8a8a;border-radius:3px;padding:0 4px;margin-left:4px}
 .prev{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-height:420px}
 .prev h3{margin:0 0 4px;font-size:17px}.prev canvas,.prev img{max-width:100%;border:1px solid var(--line);background:#fff;display:block;margin-top:10px}
 .pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
@@ -1081,6 +1081,32 @@ async function partDelete(pid,a,b){const p=parts[pid];if(!p||!dbh)return;const d
    if(d0){const d={...d0,ents:(d0.ents||[]).filter(e=>e.t==='bal'),tok:rid(),at:Date.now()};delete d.under;await dbh.doc('drawings/'+mid).set(JSON.parse(JSON.stringify(d)));drawings[mid]={name:d.name,data:d}}
    await dbh.doc('parts/'+pid).update({master:{name:'none'}});p.master={name:'none'};toast('Master cleared')}
   renderDwgSel();renderParts()}catch(e){toast('Could not delete: '+(e?.message||e))}}
+/* which setups a drawing feeds: one ballooned drawing serves several (characteristics, CMM layout, capability, final inspection,
+   PIS) for one process step, so no drawing is made per step. Kept on the part as links[drawing id] = {uses, step, stepName}. */
+const LINK_USES=['Characteristics','CMM part layout','Capability study','Final inspection','Part Insp. Standard','Work instructions'];
+const MASTER_LINK={uses:['Characteristics','CMM part layout','Capability study','Final inspection','Part Insp. Standard'],step:'Final',stepName:'Final inspection'};
+const linkOf=(p,id)=>p.links?.[id]||(id===p.masterDwg?MASTER_LINK:null);
+async function saveLink(pid,id,l){const p=parts[pid];const links={...(p.links||{}),[id]:l};await dbh.doc('parts/'+pid).update({links});p.links=links}
+const flowCache={};
+async function partFlow(p){const Q=qcHost();if(!Q||!p.qcId)return[];if(flowCache[p.qcId])return flowCache[p.qcId];try{flowCache[p.qcId]=await Q.api('GET','m/process_flow?part_id='+p.qcId)}catch{flowCache[p.qcId]=[]}return flowCache[p.qcId]}
+async function linkPanel(box,pid,id,isMaster){const p=parts[pid],l=linkOf(p,id)||{uses:[],step:'',stepName:''},key=selNode,can=!!dbh&&(!window.QCLink||QCLink.canEdit());
+ const div=document.createElement('div');div.className='linkp';box.querySelector('.row')?.insertAdjacentElement('afterend',div);
+ const flow=await partFlow(p);if(selNode!==key)return;
+ const steps=[...flow.map(r=>({v:String(r.step_no),n:String(r.operation||'')})),{v:'Final',n:'Final inspection'}];if(l.step&&!steps.some(x=>x.v===l.step))steps.unshift({v:l.step,n:l.stepName||''});
+ div.innerHTML=`<b>Linked setups</b> <span class="hint">this drawing feeds these for one process step (no separate drawing per step)</span>
+  <div class="row" style="flex-wrap:wrap;gap:4px 12px;margin:4px 0">${LINK_USES.map(u=>`<label class="ck"><input type="checkbox" value="${esc(u)}"${l.uses.includes(u)?' checked':''}${can?'':' disabled'}> ${esc(u)}</label>`).join('')}</div>
+  <div class="row" style="gap:6px;align-items:center"><span>Process step</span><select id="lkStep"${can?'':' disabled'}><option value="">-</option>${steps.map(x=>`<option value="${esc(x.v)}"${x.v===l.step?' selected':''}>${x.v==='Final'?'Final inspection':'Op '+esc(x.v)+(x.n?' - '+esc(x.n):'')}</option>`).join('')}</select>
+  ${isMaster||l.uses.includes('Characteristics')?'<button id="lkChars" title="Add every balloon on this drawing that is not in the Characteristics tab yet (number, callout, limits)">Balloons → Characteristics</button>':''}${p.links?.[id]?'':' <span class="hint">(suggested - change anything to save)</span>'}</div>`;
+ const save_=async()=>{const uses=[...div.querySelectorAll('input:checked')].map(i=>i.value),st=$('#lkStep').value,sn=steps.find(x=>x.v===st)?.n||'';
+  try{await saveLink(pid,id,{uses,step:st,stepName:st==='Final'?'Final inspection':sn});toast('Links saved: '+(uses.join(', ')||'none'))}catch(e){toast('Could not save: '+(e?.message||e))}};
+ div.querySelectorAll('input').forEach(i=>i.onchange=save_);$('#lkStep').onchange=save_;
+ const bc=div.querySelector('#lkChars');if(bc)bc.onclick=()=>balloonsToChars(pid,id)}
+async function balloonsToChars(pid,id){const p=parts[pid],Q=qcHost(),d=drawings[id]?.data;if(!Q||!d)return toast('Only inside QualityCore');
+ let q=p.qcId;if(!q&&window.QCLink){try{q=await QCLink.ensurePart({pn:p.pn,rev:p.rev,desc:p.desc,customer:p.customer});p.qcId=q;dbh.doc('parts/'+pid).update({qcId:q}).catch(()=>{})}catch(e){return toast('Not linked to Parts & APQP')}}
+ const have=new Set((await Q.api('GET','m/characteristics?part_id='+q)).map(c=>String(c.char_no).trim()));let n=0;const seen=new Set();
+ for(const e of (d.ents||[]).filter(e=>e.t==='bal'&&String(e.s||'').trim())){const no=String(e.s).trim();if(have.has(no)||seen.has(no))continue;seen.add(no);
+  try{await Q.api('POST','m/characteristics',{part_id:q,char_no:no,description:e.call||('Balloon '+no),...(e.usl!=null&&e.usl!==''?{usl:e.usl}:{}),...(e.lsl!=null&&e.lsl!==''?{lsl:e.lsl}:{})});n++}catch(x){toast('#'+no+': '+(x?.message||x))}}
+ toast(n?n+' characteristics added from the balloons':'Every balloon is already in Characteristics')}
 function masterSource(pid){const p=parts[pid];if(!p)return;
  chooseSource(`${p.master?.kind?'Replace':'Load'} the master drawing · ${p.pn} REV ${p.rev}`,p.pn,'.pdf,.dxf,.png,.jpg,.jpeg',async r=>{
   try{if(r.file){loadTarget=pid;if(/\.(png|jpe?g)$/i.test(r.file.name)){await loadMasterAsset(pid,r.file,null)}else await loadMaster(pid,r.file)}else await loadMasterAsset(pid,null,r.x);
@@ -1114,6 +1140,8 @@ async function renderPrev(){const box=$('#pPrev');if(!selNode){box.innerHTML='<p
   else if(b==='pis'){const pd=pisDocs[d.pis]||{rows:[]};box.innerHTML=head(`PIS · Op ${D.op} ${esc(D.dept)}`,`${(pd.rows||[]).length} callouts · ${(pd.rows||[]).filter(r=>/hour/i.test(r.freq||'')).length} hourly`,`<button data-go="pis" class="on">Open PIS</button>`)+
    `<table class="pist"><thead><tr><th>Dim. #</th><th>Characteristic</th><th>USL / LSL</th><th>Frequency</th></tr></thead><tbody>${(pd.rows||[]).map(r=>`<tr><td>${esc(r.b)}</td><td>${esc(r.char)}</td><td>${esc(r.lsl&&r.usl?r.lsl+' – '+r.usl:r.usl||'')}</td><td>${esc(r.freq||'')}</td></tr>`).join('')}</tbody></table>`}
   else{box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Operation print and PIS',`<button data-go="dwg" class="on">Open print</button><button data-go="pis">Open PIS</button><button data-go="del">🗑 Remove this operation</button>`)+'<div id="pvImg"></div>';if(b==='dwg'||!b)showPng(d.dwg,key)}}
+ {const ld=(a==='master'||a==='balloon')?p.masterDwg:(a==='own'&&b)?p.own?.[b]?.dwg:(DK.includes(a)&&p.depts?.[a]&&(!b||b==='dwg'))?p.depts[a].dwg:null;
+  if(ld&&drawings[ld])linkPanel(box,pid,ld,a==='master'||a==='balloon')}
  {const imp=!a?['Other','']:(a==='ppap'||a==='balloon')?['Ballooned print (PPAP)','']:(a==='own'&&!b)?['Other','']:(DK.includes(a)&&p.depts?.[a]&&!b)?['Operation print',String(DEPTS[a].op)]:null;
   if(imp&&assets?.drawing&&window.QCLink?.canEdit()){const r=box.querySelector('.row');const html=`<div class="row imp" style="flex-wrap:wrap;gap:6px;margin-top:6px"><select id="impUse" title="What this drawing is used for">${USES.map(u=>`<option ${u===imp[0]?'selected':''}>${esc(u)}</option>`).join('')}</select><input id="impOp" placeholder="Op" value="${esc(imp[1])}" style="width:64px" title="Operation / process step"><button data-go="imp">Import own drawing…</button></div><div class="hint">PDF, DXF or a picture of your own drawing for this process, e.g. your ballooned print for PPAP. It is kept with the part in QualityCore (Drawings tab) and opens here to balloon or mark up.</div>`;if(r)r.insertAdjacentHTML('afterend',html);else box.insertAdjacentHTML('beforeend',html)}}
  box.onclick=async ev=>{const g=ev.target.dataset.go;if(!g)return;if(g==='qc'){QCLink.openPart(p.qcId);return}
@@ -1196,7 +1224,7 @@ function openWanted(){const w=window.SHOPCAD_OPEN;if(!w||!partsLoaded)return;win
  setTimeout(()=>{$('#bNewPart').click();$('#npPn').value=w.pn;$('#npRev').value=w.rev;$('#npDesc').value=w.desc;$('#npCust').value=w.customer},0)}
 /* new part */
 $('#bNewPart').onclick=()=>{if(!dbh){toast('Saving is not available in this view');return}['npPn','npRev','npDesc','npCust'].forEach(i=>$('#'+i).value='');$('#npFile').value='';$('#npMsg').textContent='';
- $('#npDepts').innerHTML=DK.map(k=>`<label class="ck"><input type="checkbox" value="${k}" ${k==='blank'?'checked':''}> Op ${DEPTS[k].op} · ${esc(DEPTS[k].dept)}</label>`).join('');$('#partDlg').classList.add('show');$('#npPn').focus()};
+ $('#npDepts').innerHTML=DK.map(k=>`<label class="ck"><input type="checkbox" value="${k}"> Op ${DEPTS[k].op} · ${esc(DEPTS[k].dept)}</label>`).join('');$('#partDlg').classList.add('show');$('#npPn').focus()};
 $('#npNo').onclick=()=>$('#partDlg').classList.remove('show');
 $('#npOk').onclick=async()=>{const pn=$('#npPn').value.trim(),rev=$('#npRev').value.trim(),f=$('#npFile').files[0],msg=$('#npMsg');
  if(!pn||!rev){msg.textContent='Part # and rev are required.';return}const pid=slug(pn+' '+rev);if(parts[pid]){msg.textContent='That part and rev already exist.';return}
@@ -1806,7 +1834,7 @@ function sbData(){const chars=sbk.chars.filter(c=>c.on).map(c=>({...c}));const G
 let sbLinkPart=null,sbLinkOp=null;   // set when the Part Insp. Standard asked for the stamping blank: the blank print made from that part's master becomes its Op 10 print
 async function sbLinkBlank(pid,id){const p=parts[pid];if(!p||!dbh)return;const old=p.depts?.blank||{},pis=old.pis||pid+'--blank';
  if(!pisDocs[pis])await dbh.doc('pis/'+pis).set({part:pid,dept:'blank',machine:'',rows:[],checklist:CHECK.blank,at:Date.now()});
- const lo=sbLinkOp||{},depts={...(p.depts||{}),blank:{...old,dwg:id,pis,...(lo.op?{op:lo.op,opName:lo.opName||''}:{})}};await dbh.doc('parts/'+pid).update({depts});p.depts=depts;
+ const lo=sbLinkOp||{},depts={...(p.depts||{}),blank:{...old,dwg:id,pis,...(lo.op?{op:lo.op,opName:lo.opName||''}:{})}},links={...(p.links||{}),[id]:{uses:['Part Insp. Standard','Work instructions'],step:String(lo.op||DEPTS.blank.op),stepName:lo.opName||DEPTS.blank.dept}};await dbh.doc('parts/'+pid).update({depts,links});p.depts=depts;p.links=links;
  if(drawings[id]?.data){drawings[id].data.part=pid;drawings[id].data.dept='blank'}if(dw&&dw.id===id){dw.part=pid;dw.dept='blank';await save()}
  sbLinkPart=null;sbLinkOp=null;renderParts();toast(`The stamping blank print is now the ${lo.op?'Op '+lo.op+(lo.opName?' '+lo.opName:''):'Op 10 Blank & Hole Cut'} print`)}
 async function sbSave(name,doc){const id=uniqueId(name);doc.name=name;doc.tok=rid();doc.at=Date.now();

@@ -3171,6 +3171,19 @@ for n in os.listdir('/data'):
       });
       if (opts.length) groups.push([(sub ? 'Sub-part ' : 'Part ') + tag, opts]);
     }
+    // links set in Shop CAD (Linked setups): which sheets and process step each drawing feeds. The master counts as linked to the
+    // final-inspection PIS until it is set. A part whose drawings carry links shows only the drawings linked to this sheet.
+    const SHEET_USE = PIS ? 'Part Insp. Standard' : 'Work instructions';
+    const linkOfD = (x, id) => (x.links && x.links[id]) || (id === x.masterDwg ? { uses: ['Characteristics', 'CMM part layout', 'Capability study', 'Final inspection', 'Part Insp. Standard'], step: 'Final', stepName: 'Final inspection' } : null);
+    for (const x of related) {
+      const ids = groups.find(g => g[1].some(id => dinfo[id] && dinfo[id].part === x));
+      Object.keys(dinfo).filter(id => dinfo[id].part === x).forEach(id => {
+        const l = linkOfD(x, id); if (!l) return; const d = dinfo[id]; d.link = l;
+        if (l.step) { d.op = l.step === 'Final' ? 'Final' : String(l.step); d.wc = l.step === 'Final' ? 'Final inspection' : `Op ${l.step}${l.stepName ? ' - ' + l.stepName : ''}`; d.label += ` → ${d.wc}`; }
+      });
+      if (x.links && Object.keys(x.links).length && ids) ids[1] = ids[1].filter(id => { const l = dinfo[id] && dinfo[id].link; return (l && l.uses.includes(SHEET_USE)) || rows.some(r => r.drawing === id); });
+    }
+    for (let gi = groups.length - 1; gi >= 0; gi--) if (!groups[gi][1].length) groups.splice(gi, 1);
     const libItems = (lib || []).filter(it => pn && U(it.name).startsWith(pn) && !dinfo[it.id]);
     libItems.forEach(it => { const m = /OP\s*(\d+)/i.exec(it.name) || []; dinfo[it.id] = { label: it.name, pn: p.part_no, rev: p.rev, desc: p.name, wc: m[1] ? 'Op ' + m[1] : '', op: m[1] || '', code: '', lib: it }; });
     if (libItems.length) groups.push(['Drawing library', libItems.map(it => it.id)]);
@@ -3491,7 +3504,8 @@ for n in os.listdir('/data'):
       if (!k) return;
       const D = SC_DEPTS[k], op = String(D.op);
       if (sel && dinfo[sel] && (dinfo[sel].op === op || dinfo[sel].dk === k) && k !== 'blank') return;
-      const mine = Object.keys(dinfo).filter(id => !dinfo[id].missing && (dinfo[id].dk === k || (!dinfo[id].dk && dinfo[id].op === op)))
+      const shown = new Set(groups.flatMap(g => g[1]));
+      const mine = Object.keys(dinfo).filter(id => shown.has(id) && !dinfo[id].missing && (dinfo[id].op === op || (dinfo[id].dk === k && !(dinfo[id].link && dinfo[id].link.step))))
         .sort((a, b) => (U(dinfo[a].pn) === pn ? 0 : 1) - (U(dinfo[b].pn) === pn ? 0 : 1));
       const go = id => { sel = id; pick = ''; try { localStorage.setItem(memKey, sel); } catch (x) { } render(); loadDrawing(); };
       if (k !== 'blank' && mine.length === 1) { if (mine[0] !== sel) { go(mine[0]); QC.toast('Showing the ' + dinfo[mine[0]].label + '.', 'ok'); } return; }
@@ -3502,14 +3516,33 @@ for n in os.listdir('/data'):
           : `<p>${esc(p.part_no)} has no Op ${D.op} ${esc(D.dept)} print yet.</p>`}
         <p class="small muted">${mine.length ? 'Or add another:' : 'Add one:'}</p>
         ${k === 'blank' && canSc ? '<p><button data-go="@blank" class="primary">📐 Create the stamping blank print</button> <span class="small muted">from the customer print on the master (Shop CAD Stamping blank); it becomes the Op 10 print</span></p>' : ''}
-        ${canSc && !(k === 'blank' && mine.some(id => dinfo[id].part && U(dinfo[id].pn) === pn)) ? `<p><button data-go="@add">＋ Add an Op ${D.op} print in Shop CAD</button></p>` : ''}
+        ${canSc && sp && sp._id ? `<p><button data-go="@link">🔗 Link a drawing of this part to Op ${D.op}</button> <span class="small muted">one drawing can feed several steps; no new drawing is made</span></p>` : ''}
         ${up ? '<p><button data-go="@up">⬆ Upload a print (PDF, DXF or picture)</button></p>' : ''}`,
         [{ label: 'Stay on this sheet', value: null }], { onOpen: (m, close) => { m.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => close(b.dataset.go); }); } });
       if (!r) return;
       if (r === '@blank') return blankPrint(sp);
-      else if (r === '@add') location.hash = link({ adddept: k });
+      else if (r === '@link') return linkDrawing(sp, op, D.dept);
       else if (r === '@up') { const u = document.getElementById('dwb-u'); if (u) u.click(); }
       else if (dinfo[r] && r !== sel) go(r);
+    }
+    // ---- link one of the part's drawings (master, own or operation print) to a process step for this sheet - no new drawing
+    async function linkDrawing(sp, op, dept) {
+      const ids = [sp.masterDwg, ...Object.values(sp.own || {}).map(o => o && o.dwg), ...Object.values(sp.depts || {}).map(d => d && d.dwg)].filter(id => id && dinfo[id]);
+      const allIds = ids.length ? ids : Object.keys(dinfo).filter(id => dinfo[id].part === sp);
+      const flow = sp.qcId || U(sp.pn) === pn ? await QC.api('GET', 'm/process_flow?part_id=' + (sp.qcId || pid)).catch(() => []) : [];
+      const st = flow.find(r => String(r.step_no) === String(op));
+      const r = await QC.modal('Link a drawing to this step', `<label>Drawing<select id="ld-d">${allIds.map(id => `<option value="${esc(id)}">${esc(dinfo[id].label)}</option>`).join('')}</select></label>
+        <label>Process step<select id="ld-s">${flow.map(f => `<option value="${esc(f.step_no)}"${String(f.step_no) === String(op) ? ' selected' : ''}>Op ${esc(f.step_no)} - ${esc(f.operation || '')}</option>`).join('')}${flow.some(f => String(f.step_no) === String(op)) ? '' : `<option value="${esc(op)}" selected>Op ${esc(op)} - ${esc(dept)}</option>`}<option value="Final">Final inspection</option></select></label>
+        <p class="small muted">The drawing is linked to ${PIS ? 'the Part Insp. Standard' : 'Work Instructions'} for that step; its other links stay as they are.</p>`,
+        [{ label: 'Cancel', value: null }, { label: '🔗 Link', cls: 'primary', onClick: md => ({ id: $('#ld-d', md).value, step: $('#ld-s', md).value, name: $('#ld-s', md).selectedOptions[0].textContent.replace(/^Op \S+ - /, '') }) }]);
+      if (!r || !r.id) return;
+      const cur0 = (sp.links && sp.links[r.id]) || linkOfD(sp, r.id) || { uses: [] };
+      const l = { uses: [...new Set([...(cur0.uses || []), SHEET_USE])], step: r.step, stepName: r.step === 'Final' ? 'Final inspection' : r.name };
+      const links = Object.assign({}, sp.links || {}, { [r.id]: l });
+      try { await QC.api('PUT', 'shopcad/parts/' + encodeURIComponent(sp._id), { data: { links }, merge: true }); sp.links = links; }
+      catch (e) { QC.toast('Could not link: ' + e.message, 'err'); return; }
+      try { localStorage.setItem(memKey, r.id); } catch (x) { }
+      QC.toast('Linked. Showing that drawing for this step.', 'ok'); QC.route();
     }
     // ---- the stamping blank print: pick the original part (its customer print is the source), then the operation from
     // that part's process flow; Shop CAD makes the blank from the master and links it to the part as that op's print
