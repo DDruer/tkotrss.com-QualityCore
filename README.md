@@ -107,6 +107,30 @@ The part page's **📄 Inspection sheet (PIS)** button opens it.
 - The drawing picture is drawn by Shop CAD (`window.SHOPCAD_RENDER` in `qualitycore-web/shopcad/index.html`), loaded
   hidden in the page. ☰ Table view still lists every line of every drawing.
 
+## Part drawings (Drawings tab)
+
+Each part has a **Drawings** tab listing every drawing connected to it:
+
+- **Your own drawing files, one per process.** These are kept in the `part_drawings` register (one line per drawing, with the file attached). The process can be a customer print, ballooned print for PPAP, characteristics, inspection, PIS, work instructions, operation print, check fixture or other.
+- **The Shop CAD drawings of the part.** These are the ballooned master and the operation prints.
+
+Viewing and downloading:
+
+- PDF drawings and pictures show inside QualityCore.
+- Shop CAD drawings and DXF files are drawn to a picture and shown and downloaded as a one-page PDF.
+- Every drawing can be downloaded or opened in a new tab.
+
+Opening a drawing in Shop CAD (**📐**):
+
+- An uploaded customer print becomes the part's master drawing when the part has none.
+- Any other uploaded drawing becomes one of the part's **Own drawings** in Shop CAD, which you can balloon or mark up. The file is the drawing's underlay (PDF or picture) or its geometry (DXF).
+
+Other places drawings appear:
+
+- **Drawing bar.** The Characteristics, PPAP, Dimensional, Part Insp. Standard and Work Instructions tabs each have one at the top. It is for viewing, downloading or uploading the drawing for that job.
+- **Import own drawing… in Shop CAD.** This button is on the part, the PPAP part layout, the ballooned master and each operation folder. Files imported here also go on the Drawings tab.
+- **Inspection and work-instruction sheets.** Own drawings can be picked on the Part Insp. Standard and Work Instructions sheets.
+
 ## Company website (tkotrss.com)
 - `site/` - the TKOT & RSS International website: home page built from the flyers with a section per department,
   `recruitment.html`, `software.html` (QualityCore, under the Software menu) and `inbox.html` (website messages,
