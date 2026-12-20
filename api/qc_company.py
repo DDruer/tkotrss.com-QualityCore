@@ -5,6 +5,10 @@ attachment list, Shop CAD drawings). The first company - the data that was here 
 names; each added company gets its own table prefix (e.g. c4k9x2a_m_parts). Sign-ins, roles and the Claude
 connector are shared: one sign-in, and an administrator decides which companies each person may open.
 
+The QualityCore owner (the user whose email is in QC_OWNERS, by default ddruer@tkotrss.com) opens every company,
+adds companies and looks after what every company shares (api/qc_tenant.py). Any other administrator works only in
+the companies they were given, and manages only the people who work in nothing but those companies.
+
 How it works: at the start of every request the person's current company is looked up and remembered for this
 thread; the database connection (qc_cloud.Connection) then rewrites the company table names in every SQL
 statement with that company's prefix. The engine's own code does not change.
@@ -17,6 +21,7 @@ statement with that company's prefix. The engine's own code does not change.
 Standard-library Python only.
 """
 import json
+import os
 import re
 import secrets
 import threading
@@ -59,6 +64,12 @@ def set_company(company):
 
 def leave():
     set_company(None)
+    _ctx.uid = None
+
+
+def current_user():
+    """The user id this request works for (set by enter_user; None when signed out)."""
+    return getattr(_ctx, 'uid', None)
 
 
 class use:
@@ -141,16 +152,83 @@ def company(S, cid):
     return dict(zip(r.keys(), list(r))) if r else None
 
 
+DEFAULT_OWNERS = 'ddruer@tkotrss.com'
+
+
+def owner_ids(S):
+    """The QualityCore owner(s): users whose email (or user name) is listed in QC_OWNERS (comma separated; default
+    ddruer@tkotrss.com). When nobody matches, the first administrator, so there is always an owner."""
+    want = {x.strip().lower() for x in (os.environ.get('QC_OWNERS') or DEFAULT_OWNERS).split(',') if x.strip()}
+    with use(None):
+        c = S.db()
+        rows = c.execute('SELECT id, email, username FROM users').fetchall()
+        ids = {r[0] for r in rows if (r[1] or '').strip().lower() in want or (r[2] or '').strip().lower() in want}
+        if not ids:
+            r = c.execute('SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.is_admin=1 '
+                          'ORDER BY u.id LIMIT 1').fetchone()
+            ids = {r[0]} if r else set()
+    return ids
+
+
+def is_owner(S, uid):
+    return uid is not None and int(uid) in owner_ids(S)
+
+
+def company_ids_of(S, uid):
+    """The companies this person was given (the owner opens every company besides these)."""
+    with use(None):
+        return {r[0] for r in S.db().execute('SELECT company_id FROM cloud_company_access WHERE user_id=?', (int(uid),)).fetchall()}
+
+
+def members(S, cid):
+    """The user ids that were given this company."""
+    with use(None):
+        return {r[0] for r in S.db().execute('SELECT user_id FROM cloud_company_access WHERE company_id=?', (cid,)).fetchall()}
+
+
+class Access:
+    """Who may manage whom, worked out once for a request: the owner manages everybody; another administrator
+    manages a person only when every company that person was given is one the administrator was given too, and
+    never the owner."""
+
+    def __init__(self, S):
+        self.S = S
+        self.owners = owner_ids(S)
+        self.comps = {}
+        self.admins = set()
+        with use(None):
+            c = S.db()
+            for uid, cid in c.execute('SELECT user_id, company_id FROM cloud_company_access').fetchall():
+                self.comps.setdefault(uid, set()).add(cid)
+            self.admins = {r[0] for r in c.execute('SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id '
+                                                   'WHERE r.is_admin=1').fetchall()}
+
+    def companies_of(self, uid):
+        return self.comps.get(uid, set())
+
+    def manages(self, uid, target):
+        if uid in self.owners:
+            return True
+        if uid not in self.admins or target in self.owners:
+            return False
+        theirs = self.companies_of(target)
+        return bool(theirs) and theirs <= self.companies_of(uid)
+
+
+def manages(S, uid, target):
+    return Access(S).manages(uid, target)
+
+
 def _is_admin(S, uid):
     r = S.db().execute('SELECT r.is_admin FROM users u LEFT JOIN roles r ON r.id=u.role_id WHERE u.id=?', (uid,)).fetchone()
     return bool(r and r[0])
 
 
 def allowed(S, uid, admin=None):
-    """The companies this person may open (administrators: all of them)."""
-    admin = _is_admin(S, uid) if admin is None else admin
+    """The companies this person may open (the owner: all of them; everybody else, administrators too: the ones
+    they were given)."""
     allc = companies(S)
-    if admin:
+    if is_owner(S, uid):
         return allc
     ids = {r[0] for r in S.db().execute('SELECT company_id FROM cloud_company_access WHERE user_id=?', (uid,)).fetchall()}
     return [c for c in allc if c['id'] in ids]
@@ -192,6 +270,7 @@ def ensure_schema(S, comp):
 
 def enter_user(S, uid, admin=None):
     """Make the person's current company the one this request works in. Returns it, or None (no company assigned)."""
+    _ctx.uid = uid
     comp = resolve(S, uid, admin)
     if comp:
         ensure_schema(S, comp)
@@ -339,13 +418,16 @@ def handle(S, h, method):
     if user['must_change']:
         raise S.ApiError(403, 'You must change your password first.')
     admin = bool(sess['admin'])
+    with use(None):
+        owner = is_owner(S, user['id'])
     rest = [x for x in p[len('/api/companies'):].split('/') if x]
     cur = current()
 
     if not rest and method == 'GET':
         with use(None):
             ok = allowed(S, user['id'], admin)
-        return h.send(200, {'current': _pub(cur) if cur else None, 'companies': [_pub(c) for c in ok], 'admin': admin}) or True
+        return h.send(200, {'current': _pub(cur) if cur else None, 'companies': [_pub(c) for c in ok], 'admin': admin,
+                            'owner': owner}) or True
 
     if rest == ['switch'] and method == 'POST':
         cid = str(b.get('id') or '')
@@ -363,7 +445,12 @@ def handle(S, h, method):
     if not admin:
         raise S.ApiError(403, 'Only an administrator can add companies or change who may open them.')
 
+    with use(None):
+        mine = {c['id'] for c in allowed(S, user['id'], admin)}
+
     if not rest and method == 'POST':
+        if not owner:
+            raise S.ApiError(403, 'Only the QualityCore owner can add a company.')
         t0 = time.time()
         comp = create(S, b.get('name'), user['username'], user['id'])
         if b.get('open', True):
@@ -374,19 +461,38 @@ def handle(S, h, method):
     if rest == ['manage'] and method == 'GET':
         with use(None):
             c = S.db()
-            comps = companies(S)
-            acc = {}
+            comps = [x for x in companies(S) if x['id'] in mine]
+            acc, theirs = {}, {}
             for r in c.execute('SELECT user_id, company_id FROM cloud_company_access').fetchall():
                 acc.setdefault(r[1], []).append(r[0])
+                theirs.setdefault(r[0], set()).add(r[1])
             users = [{'id': r[0], 'username': r[1], 'full_name': r[2], 'active': r[3], 'role': r[4], 'admin': bool(r[5])}
                      for r in c.execute('SELECT u.id, u.username, u.full_name, u.active, r.name, r.is_admin FROM users u '
-                                        'LEFT JOIN roles r ON r.id=u.role_id ORDER BY u.username COLLATE NOCASE').fetchall()]
+                                        'LEFT JOIN roles r ON r.id=u.role_id ORDER BY u.username COLLATE NOCASE').fetchall()
+                     if owner or theirs.get(r[0], set()) & mine]
         return h.send(200, {'current': _pub(cur) if cur else None,
                             'companies': [dict(_pub(x), created_by=x.get('created_by'), users=sorted(acc.get(x['id'], []))) for x in comps],
                             'users': users}) or True
 
     if len(rest) == 1 and method == 'PUT':
         cid = rest[0]
+        if not owner and cid not in mine:
+            raise S.ApiError(403, 'You do not have access to that company.')
+        if 'users' in b and not owner:
+            if not isinstance(b['users'], list):
+                raise S.ApiError(400, 'users: a list of user ids.')
+            try:
+                want = {int(x) for x in b['users']}
+            except (TypeError, ValueError):
+                raise S.ApiError(400, 'users: a list of user ids.')
+            ax = Access(S)
+            with use(None):
+                known = {r[0] for r in S.db().execute('SELECT id FROM users').fetchall()}
+                have = members(S, cid)
+            changed = ((want & known) - have) | (have - want)
+            if any(not ax.manages(user['id'], u) for u in changed):
+                raise S.ApiError(403, 'One of these people also works in a company you do not manage, or is the '
+                                      'QualityCore owner. Ask the QualityCore owner.')
         out = {'ok': True}
         if 'name' in b:
             out['name'] = rename(S, cid, b['name'])

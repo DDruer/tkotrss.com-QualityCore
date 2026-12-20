@@ -18,6 +18,7 @@ import qc_cleanup  # noqa: E402
 import qc_mail  # noqa: E402
 import qc_company  # noqa: E402
 import qc_contact  # noqa: E402
+import qc_tenant  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -94,6 +95,8 @@ class handler(Base):
             return self._json(403, {'error': refused})
         try:
             if qc_company.handle(S, self, method):  # the company list at the top left: switch, add, who may open
+                return
+            if qc_tenant.handle(S, self, method):  # people, roles, sign-ins and backups: kept to the open company
                 return
             if qc_mcp.handle(S, self, method):  # the Claude connector: /mcp, /oauth/..., /.well-known/oauth-...
                 return
