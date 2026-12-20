@@ -1107,6 +1107,22 @@ async function balloonsToChars(pid,id){const p=parts[pid],Q=qcHost(),d=drawings[
  for(const e of (d.ents||[]).filter(e=>e.t==='bal'&&String(e.s||'').trim())){const no=String(e.s).trim();if(have.has(no)||seen.has(no))continue;seen.add(no);
   try{await Q.api('POST','m/characteristics',{part_id:q,char_no:no,description:e.call||('Balloon '+no),...(e.usl!=null&&e.usl!==''?{usl:e.usl}:{}),...(e.lsl!=null&&e.lsl!==''?{lsl:e.lsl}:{})});n++}catch(x){toast('#'+no+': '+(x?.message||x))}}
  toast(n?n+' characteristics added from the balloons':'Every balloon is already in Characteristics')}
+/* Op 10 Blank & Hole Cut: pick the print to develop from (the master, or an imported customer / ballooned print), or load the
+   master print first (online or from this computer); Stamping blank then flattens the part from it, and the blank print it makes
+   becomes this part's Op 10 print (linked to the PIS and Work Instructions for the blanking step). */
+function blankFrom(pid,after){const p=parts[pid];if(!p)return;const box=$('#libList');$('#libDlg').classList.add('show');
+ const src=[...(p.master?.kind&&drawings[p.masterDwg]?[{id:p.masterDwg,t:'Master drawing · '+(p.master.name||'')}]:[]),...Object.values(p.own||{}).filter(o=>o?.dwg&&drawings[o.dwg]&&!o.obs).map(o=>({id:o.dwg,t:(o.purpose||'Own drawing')+' · '+(o.name||'')}))];
+ box.innerHTML=`<h3 style="margin:0 0 6px">Make the blank print · ${esc(p.pn)} REV ${esc(p.rev)}</h3><p class="hint">Stamping blank flattens the part from the print you pick (the flat or formed view with its dimensions) and makes the blank print. It becomes this part's Op 10 Blank &amp; Hole Cut print.</p>
+  ${src.map(x=>`<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid #ddd;padding:3px 0"><span>${esc(x.t)}</span><button data-bf="${esc(x.id)}" class="on">Flatten from this print</button></div>`).join('')||'<p class="hint">No master print loaded for this part yet.</p>'}
+  <div class="row" style="margin-top:8px"><button data-bf="@load">${p.master?.kind?'Load a different master print…':'Load the master print…'}</button><span class="hint">online in QualityCore or from this computer</span></div>`;
+ box.onclick=async ev=>{const b=ev.target.closest('[data-bf]');if(!b)return;box.onclick=null;const v=b.dataset.bf;
+  if(v==='@load'){chooseSource(`Load the master print · ${p.pn} REV ${p.rev}`,p.pn,'.pdf,.dxf,.png,.jpg,.jpeg',async r=>{
+    try{if(r.file&&!/\.(png|jpe?g)$/i.test(r.file.name))await loadMaster(pid,r.file);else await loadMasterAsset(pid,r.file||null,r.x||null);toast('Master print loaded');renderParts();blankFrom(pid)}
+    catch(e){toast('Could not load: '+(e?.message||e))}});return}
+  $('#libDlg').classList.remove('show');
+  const l10=p.depts?.blank?.dwg&&p.links?.[p.depts.blank.dwg];sbLinkPart=pid;sbLinkOp={op:String(p.depts?.blank?.op||l10?.step||DEPTS.blank.op),opName:p.depts?.blank?.opName||l10?.stepName||DEPTS.blank.dept};
+  await openDrawing(v);const t0=Date.now();while(dw?.id!==v&&Date.now()-t0<6000)await new Promise(r=>setTimeout(r,100));
+  if(dw?.id!==v)return toast('Could not open the print');if(!dw.part){dw.part=pid}await sbOpen();toast('Stamping blank: box the flat view if asked, tick the characteristics, then Make blank print')}}
 function masterSource(pid){const p=parts[pid];if(!p)return;
  chooseSource(`${p.master?.kind?'Replace':'Load'} the master drawing · ${p.pn} REV ${p.rev}`,p.pn,'.pdf,.dxf,.png,.jpg,.jpeg',async r=>{
   try{if(r.file){loadTarget=pid;if(/\.(png|jpe?g)$/i.test(r.file.name)){await loadMasterAsset(pid,r.file,null)}else await loadMaster(pid,r.file)}else await loadMasterAsset(pid,null,r.x);
@@ -1136,10 +1152,10 @@ async function renderPrev(){const box=$('#pPrev');if(!selNode){box.innerHTML='<p
  else if(a==='own'&&!b){box.innerHTML=head('Own drawings (imported)',`${esc(p.pn)} REV ${esc(p.rev)}`,'')+`<p class="hint">Your own drawing files for each process: a ballooned print for PPAP, inspection or PIS print, work instruction or operation print. Each one is also listed on the part's Drawings tab in QualityCore, where it can be viewed as a PDF or downloaded.</p>`}
  else if(a==='own'){const o=p.own?.[b];if(!o){box.innerHTML='';return}box.innerHTML=head(esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):''),esc(o.name||''),`<button data-go="own" class="on">Open and balloon / mark up</button><button data-go="${o.obs?'unobs':'obs'}">${o.obs?'↩ Restore':'📦 Mark obsolete'}</button><button data-go="del">🗑 Remove</button>`)+'<div id="pvImg"></div>';showPng(o.dwg,key)}
  else if(DK.includes(a)){const D=DEPTS[a],d=p.depts?.[a];
-  if(!d){box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Not needed for this part yet.',`<button data-go="add" class="on">Add this operation</button>`);}
+  if(!d){box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Not needed for this part yet.',`${a==='blank'?'<button data-go="mkblank" class="on">📐 Make the blank print</button>':''}<button data-go="add"${a==='blank'?'':' class="on"'}>Add this operation</button>`);}
   else if(b==='pis'){const pd=pisDocs[d.pis]||{rows:[]};box.innerHTML=head(`PIS · Op ${D.op} ${esc(D.dept)}`,`${(pd.rows||[]).length} callouts · ${(pd.rows||[]).filter(r=>/hour/i.test(r.freq||'')).length} hourly`,`<button data-go="pis" class="on">Open PIS</button>`)+
    `<table class="pist"><thead><tr><th>Dim. #</th><th>Characteristic</th><th>USL / LSL</th><th>Frequency</th></tr></thead><tbody>${(pd.rows||[]).map(r=>`<tr><td>${esc(r.b)}</td><td>${esc(r.char)}</td><td>${esc(r.lsl&&r.usl?r.lsl+' – '+r.usl:r.usl||'')}</td><td>${esc(r.freq||'')}</td></tr>`).join('')}</tbody></table>`}
-  else{box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Operation print and PIS',`<button data-go="dwg" class="on">Open print</button><button data-go="pis">Open PIS</button><button data-go="del">🗑 Remove this operation</button>`)+'<div id="pvImg"></div>';if(b==='dwg'||!b)showPng(d.dwg,key)}}
+  else{box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Operation print and PIS',`${a==='blank'?'<button data-go="mkblank" class="on">📐 Make the blank print</button>':''}<button data-go="dwg"${a==='blank'?'':' class="on"'}>Open print</button><button data-go="pis">Open PIS</button><button data-go="del">🗑 Remove this operation</button>`)+'<div id="pvImg"></div>';if(b==='dwg'||!b)showPng(d.dwg,key)}}
  {const ld=(a==='master'||a==='balloon')?p.masterDwg:(a==='own'&&b)?p.own?.[b]?.dwg:(DK.includes(a)&&p.depts?.[a]&&(!b||b==='dwg'))?p.depts[a].dwg:null;
   if(ld&&drawings[ld])linkPanel(box,pid,ld,a==='master'||a==='balloon')}
  {const imp=!a?['Other','']:(a==='ppap'||a==='balloon')?['Ballooned print (PPAP)','']:(a==='own'&&!b)?['Other','']:(DK.includes(a)&&p.depts?.[a]&&!b)?['Operation print',String(DEPTS[a].op)]:null;
@@ -1154,6 +1170,7 @@ async function renderPrev(){const box=$('#pPrev');if(!selNode){box.innerHTML='<p
   if(g==='obs'||g==='unobs'){const v=g==='obs';if(!a){await dbh.doc('parts/'+pid).update({obs:v});p.obs=v}else if(a==='own'&&p.own?.[b]){const own={...p.own,[b]:{...p.own[b],obs:v}};await dbh.doc('parts/'+pid).update({own});p.own=own}
    toast(v?'Marked obsolete':'Restored');renderParts();return}
   if(g==='del'){await partDelete(pid,a,b);return}
+  if(g==='mkblank'){blankFrom(pid);return}
   if(g==='own'){if(p.own?.[b])openDrawing(p.own[b].dwg);return}if(g==='load'){masterSource(pid)}else if(g==='bal')openDrawing(p.masterDwg);else if(g==='dwg')openDrawing(p.depts[a].dwg);else if(g==='pis')openPis(p.depts[a].pis);
   else if(g==='add'){await addDept(pid,a);open_[pid+'/'+a]=true;renderParts()}}}
 async function showPng(id,key){let d=drawings[id]?.data;if(!d){try{const items=await (await fetch('library/index.json')).json();const it=items.find(x=>x.id===id);if(it)d=await (await fetch('library/'+it.file)).json()}catch{}}
@@ -1835,6 +1852,7 @@ let sbLinkPart=null,sbLinkOp=null;   // set when the Part Insp. Standard asked f
 async function sbLinkBlank(pid,id){const p=parts[pid];if(!p||!dbh)return;const old=p.depts?.blank||{},pis=old.pis||pid+'--blank';
  if(!pisDocs[pis])await dbh.doc('pis/'+pis).set({part:pid,dept:'blank',machine:'',rows:[],checklist:CHECK.blank,at:Date.now()});
  const lo=sbLinkOp||{},depts={...(p.depts||{}),blank:{...old,dwg:id,pis,...(lo.op?{op:lo.op,opName:lo.opName||''}:{})}},links={...(p.links||{}),[id]:{uses:['Part Insp. Standard','Work instructions'],step:String(lo.op||DEPTS.blank.op),stepName:lo.opName||DEPTS.blank.dept}};await dbh.doc('parts/'+pid).update({depts,links});p.depts=depts;p.links=links;
+ {const od=old.dwg,o=od&&od!==id&&drawings[od]?.data;if(o&&!(o.ents||[]).some(e=>!['BORDER','TITLE','NOTES'].includes(e.l))&&!o.under?.asset){try{await dbh.doc('drawings/'+od).delete();delete drawings[od];renderDwgSel()}catch{}}}   /* the empty Op 10 frame it replaces */
  if(drawings[id]?.data){drawings[id].data.part=pid;drawings[id].data.dept='blank'}if(dw&&dw.id===id){dw.part=pid;dw.dept='blank';await save()}
  sbLinkPart=null;sbLinkOp=null;renderParts();toast(`The stamping blank print is now the ${lo.op?'Op '+lo.op+(lo.opName?' '+lo.opName:''):'Op 10 Blank & Hole Cut'} print`)}
 async function sbSave(name,doc){const id=uniqueId(name);doc.name=name;doc.tok=rid();doc.at=Date.now();
