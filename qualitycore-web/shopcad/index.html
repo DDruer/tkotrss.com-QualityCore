@@ -77,7 +77,7 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 .tn .tw{width:16px;color:var(--dim);flex:none;text-align:center}.tn svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6}
 .tn .lb{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tn .meta{color:var(--dim);font-size:12px;white-space:nowrap}
 .tn button{min-height:26px;padding:2px 8px;font-size:12.5px}
-.tn.part{font-weight:600}.tn.off .lb{color:var(--dim)}
+.tn.part{font-weight:600}.tn.off .lb{color:var(--dim)}.obsb{font-size:10px;font-weight:700;color:#fff;background:#8a8a8a;border-radius:3px;padding:0 4px;margin-left:4px}
 .prev{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-height:420px}
 .prev h3{margin:0 0 4px;font-size:17px}.prev canvas,.prev img{max-width:100%;border:1px solid var(--line);background:#fff;display:block;margin-top:10px}
 .pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
@@ -853,6 +853,25 @@ async function libStandalone(name,kind,file,text){const doc={name,layers:[{name:
  if(kind==='dxf'){const r=parseDXF(text);doc.layers=[...r.layers.filter(l=>l.name!=='BALLOON'),{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}];doc.ents=r.ents}else doc.under={on:true,page:1,op:.75,asset:String(file)};
  const id=uniqueId(name),d=JSON.parse(JSON.stringify({...doc,tok:rid(),at:Date.now()}));if(dbh)await dbh.doc('drawings/'+id).set(d);drawings[id]={name,data:d};renderDwgSel();openDrawing(id);if(!dbh)save();return id}
 let libTab='cust';
+async function libOnline(){const Q=qcHost();if(!Q)throw new Error('online drawings are only available inside QualityCore');const list=[];
+ const [qp,dr,f1,f2]=await Promise.all([Q.api('GET','m/parts').catch(()=>[]),Q.api('GET','m/part_drawings').catch(()=>[]),Q.api('GET','files?module=part_drawings').catch(()=>[]),Q.api('GET','files?module=parts').catch(()=>[])]);
+ const P={};qp.forEach(r=>{P[r.id]=r});const D={};dr.forEach(r=>{D[r.id]=r});
+ f1.forEach(f=>{const d=D[f.record_id];if(!d)return;const pp=P[d.part_id]||{};list.push({file:f.id,name:f.filename,title:d.title||'',purpose:d.purpose||'Other',op:d.op_no||'',rec:d.id,pn:pp.part_no||d.drawing_no||'',rev:pp.rev||d.rev||'',cust:pp.customer||'',desc:pp.name||'',qcId:pp.id||null,status:d.status||''})});
+ f2.forEach(f=>{const pp=P[f.record_id];if(!pp)return;list.push({file:f.id,name:f.filename,title:'',purpose:'Customer print (master)',op:'',rec:null,pn:pp.part_no||'',rev:pp.rev||'',cust:pp.customer||'',desc:pp.name||'',qcId:pp.id,status:''})});
+ const seen=new Set();return list.filter(x=>kindOfName(x.name)&&!seen.has(String(x.file))&&seen.add(String(x.file)))}
+function libListHtml(list,cust0){const custs=[...new Set(list.map(x=>x.cust).filter(Boolean))].sort();
+ return`<div class="row" style="gap:6px"><select id="lcCust"><option value="">All customers</option>${custs.map(c=>`<option${c===cust0?' selected':''}>${esc(c)}</option>`).join('')}</select><input id="lcQ" type="text" placeholder="Search part # or file" style="flex:1"></div><div id="lcList" style="max-height:340px;overflow:auto;margin-top:6px"></div>`}
+function libListWire(list,onPick,q0){const draw_=()=>{const c=$('#lcCust').value,q=$('#lcQ').value.trim().toLowerCase();const L=list.filter(x=>(!c||x.cust===c)&&(!q||(x.pn+' '+x.name+' '+x.title).toLowerCase().includes(q)));
+  $('#lcList').innerHTML=L.length?L.map(x=>`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #ddd;padding:3px 0"><span><b>${esc(x.pn)}</b> Rev ${esc(x.rev||'-')}${x.cust?' · '+esc(x.cust):''}<br><span class="hint">${esc(x.purpose)}${x.op?' · Op '+esc(x.op):''} · ${esc(x.title||x.name)}${x.title&&x.title!==x.name?' ('+esc(x.name)+')':''}${x.status&&x.status!=='Current'?' · '+esc(x.status):''}</span></span><button data-lc="${list.indexOf(x)}">Use</button></div>`).join(''):'<p class="hint">No drawings found.</p>'};
+ if(q0)$('#lcQ').value=q0;$('#lcCust').onchange=draw_;$('#lcQ').oninput=draw_;draw_();$('#lcList').onclick=ev=>{const b=ev.target.closest('[data-lc]');if(b)onPick(list[+b.dataset.lc])}}
+/* where a print comes from: a customer drawing kept online in QualityCore, or a file from this computer */
+let srcPick=null;
+function chooseSource(title,pn,accept,onPick){$('#libDlg').classList.add('show');const box=$('#libList');srcPick=onPick;
+ box.innerHTML=`<h3 style="margin:0 0 6px">${esc(title)}</h3><div class="row" style="gap:6px;margin-bottom:6px"><button id="srcPc" class="on">From this computer…</button><input type="file" id="srcFile" accept="${esc(accept)}" hidden><span class="hint">or pick one of your customers' drawings kept online in QualityCore:</span></div><div id="srcOn">Loading…</div>`;
+ $('#srcPc').onclick=()=>$('#srcFile').click();
+ $('#srcFile').onchange=ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;$('#libDlg').classList.remove('show');const cb=srcPick;srcPick=null;cb&&cb({file:f})};
+ libOnline().then(list=>{if(srcPick!==onPick)return;$('#srcOn').innerHTML=libListHtml(list,'');libListWire(list,x=>{$('#libDlg').classList.remove('show');srcPick=null;onPick({x})},pn||'')}).catch(e=>{$('#srcOn').textContent=String(e?.message||e)})}
+
 $('#bLib').onclick=()=>{$('#libDlg').classList.add('show');libShow()};
 async function libShow(){const box=$('#libList'),Q=qcHost(),pk=curPartKey();
  box.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${[['cust','Customer drawings (online)'],['pc','From this computer'],['lib','Sample drawings']].map(([k,t])=>`<button data-lt="${k}"${libTab===k?' class="on"':''}>${t}</button>`).join('')}</div><div id="libBody">Loading…</div>`;
@@ -880,21 +899,9 @@ async function libShow(){const box=$('#libList'),Q=qcHost(),pk=curPartKey();
    catch(e){toast('Could not add the drawing: '+(e?.message||e))}};
   return}
  /* customer drawings kept online in this company's QualityCore */
- if(!Q){body.textContent='Online drawings are only available inside QualityCore.';return}
- let list=[];
- try{const [qp,dr,f1,f2]=await Promise.all([Q.api('GET','m/parts').catch(()=>[]),Q.api('GET','m/part_drawings').catch(()=>[]),Q.api('GET','files?module=part_drawings').catch(()=>[]),Q.api('GET','files?module=parts').catch(()=>[])]);
-  const P={};qp.forEach(r=>{P[r.id]=r});const D={};dr.forEach(r=>{D[r.id]=r});
-  f1.forEach(f=>{const d=D[f.record_id];if(!d)return;const pp=P[d.part_id]||{};list.push({file:f.id,name:f.filename,title:d.title||'',purpose:d.purpose||'Other',op:d.op_no||'',rec:d.id,pn:pp.part_no||d.drawing_no||'',rev:pp.rev||d.rev||'',cust:pp.customer||'',desc:pp.name||'',qcId:pp.id||null,status:d.status||''})});
-  f2.forEach(f=>{const pp=P[f.record_id];if(!pp)return;list.push({file:f.id,name:f.filename,title:'',purpose:'Customer print (master)',op:'',rec:null,pn:pp.part_no||'',rev:pp.rev||'',cust:pp.customer||'',desc:pp.name||'',qcId:pp.id,status:''})})}
- catch(e){body.textContent='Could not read the drawings: '+(e?.message||e);return}
- list=list.filter(x=>kindOfName(x.name));
- const custs=[...new Set(list.map(x=>x.cust).filter(Boolean))].sort(),cur0=pk?parts[pk].customer||'':'';
- body.innerHTML=`<p class="hint">Drawings saved in QualityCore for your customers' parts (each part's Drawings tab and uploaded prints). Pick one to add.</p>
-  <div class="row" style="gap:6px"><select id="lcCust"><option value="">All customers</option>${custs.map(c=>`<option${c===cur0?' selected':''}>${esc(c)}</option>`).join('')}</select><input id="lcQ" type="text" placeholder="Search part # or file" style="flex:1"></div>
-  <div id="lcList" style="max-height:340px;overflow:auto;margin-top:6px"></div>`;
- const draw_=()=>{const c=$('#lcCust').value,q=$('#lcQ').value.trim().toLowerCase();const L=list.filter(x=>(!c||x.cust===c)&&(!q||(x.pn+' '+x.name+' '+x.title).toLowerCase().includes(q)));
-  $('#lcList').innerHTML=L.length?L.map(x=>`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #ddd;padding:3px 0"><span><b>${esc(x.pn)}</b> Rev ${esc(x.rev||'-')}${x.cust?' · '+esc(x.cust):''}<br><span class="hint">${esc(x.purpose)}${x.op?' · Op '+esc(x.op):''} · ${esc(x.title||x.name)}${x.title&&x.title!==x.name?' ('+esc(x.name)+')':''}${x.status&&x.status!=='Current'?' · '+esc(x.status):''}</span></span><button data-lc="${list.indexOf(x)}">Add</button></div>`).join(''):'<p class="hint">No drawings found.</p>'};
- $('#lcCust').onchange=draw_;$('#lcQ').oninput=draw_;draw_();
+ let list=[];try{list=await libOnline()}catch(e){body.textContent=String(e?.message||e);return}
+ body.innerHTML=`<p class="hint">Drawings saved in QualityCore for your customers' parts (each part's Drawings tab and uploaded prints). Pick one to add.</p>`+libListHtml(list,pk?parts[pk].customer||'':'');
+ libListWire(list,()=>{});
  $('#lcList').onclick=async ev=>{const b=ev.target.closest('[data-lc]');if(!b)return;const x=list[+b.dataset.lc],kind=kindOfName(x.name),nm=(x.title||x.name).replace(/\.[^.]+$/,'');$('#libDlg').classList.remove('show');
   try{const U=v=>String(v||'').trim().toUpperCase();let k=Object.keys(parts).find(i=>(x.qcId&&String(parts[i].qcId)===String(x.qcId))||(U(parts[i].pn)===U(x.pn)&&U(parts[i].rev)===U(x.rev)));
    const text=kind==='dxf'?await (await shopcadAsset(x.file)).text():null;
@@ -1035,10 +1042,10 @@ const IC={part:'<svg viewBox="0 0 24 24"><path d="M4 7h16v12H4zM8 7V4h8v3"/></sv
  dwg:'<svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM14 13h7M14 13v6"/></svg>',pis:'<svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/></svg>'};
 let open_={},selNode=null;
 function node(key,depth,icon,label,meta,btn,cls){return`<div class="tn ${cls||''}${selNode===key?' cur':''}" data-n="${esc(key)}" style="padding-left:${8+depth*18}px"><span class="tw">${btn==='tw+'?'▸':btn==='tw-'?'▾':''}</span>${IC[icon]}<span class="lb">${label}</span>${meta?`<span class="meta">${meta}</span>`:''}</div>`}
-function renderParts(){const q=($('#pSearch').value||'').toLowerCase(),ids=Object.keys(parts).filter(i=>{const p=parts[i];return!q||(p.pn+' '+p.rev+' '+(p.desc||'')+' '+(p.customer||'')).toLowerCase().includes(q)}).sort();
+function renderParts(){const q=($('#pSearch').value||'').toLowerCase(),ids=Object.keys(parts).filter(i=>{const p=parts[i];return!q||(p.pn+' '+p.rev+' '+(p.desc||'')+' '+(p.customer||'')).toLowerCase().includes(q)}).sort((x,y)=>(parts[x].obs?1:0)-(parts[y].obs?1:0)||x.localeCompare(y));
  $('#pEmpty').textContent=ids.length?'':(partsLoaded?'No parts yet. Use New part to add a part number and rev.':'Loading…');let h='';
  for(const i of ids){const p=parts[i],op=open_[i]!==false,m=p.master||{};
-  h+=`<div class="tn part${selNode===i?' cur':''}" data-n="${esc(i)}" style="padding-left:8px"><span class="tw" data-tog="${esc(i)}">${op?'▾':'▸'}</span>${IC.part}<span class="lb">${esc(p.pn)} &nbsp;REV ${esc(p.rev)}</span><button data-load="${esc(i)}" title="Load or replace the master drawing">${m.kind?'Replace drawing':'Load drawing'}</button></div>`;
+  h+=`<div class="tn part${selNode===i?' cur':''}" data-n="${esc(i)}" style="padding-left:8px"><span class="tw" data-tog="${esc(i)}">${op?'▾':'▸'}</span>${IC.part}<span class="lb">${esc(p.pn)} &nbsp;REV ${esc(p.rev)}${p.obs?' <span class="obsb">OBSOLETE</span>':''}</span><button data-load="${esc(i)}" title="Load or replace the master drawing">${m.kind?'Replace drawing':'Load drawing'}</button></div>`;
   if(!op)continue;const lay=i+'/ppap',lo=open_[lay]!==false;
   h+=node(lay,1,'fold','PPAP PART LAYOUT','',lo?'tw-':'tw+');if(!lo)continue;
   const md=drawings[p.masterDwg]?.data,nb=md?md.ents.filter(e=>e.t==='bal').length:0;
@@ -1046,13 +1053,13 @@ function renderParts(){const q=($('#pSearch').value||'').toLowerCase(),ids=Objec
   h+=node(i+'/balloon',3,'bal','Ballooned Master',m.kind?`${nb} balloons`:'load drawing first','',m.kind?'':'off');
   {const ol=Object.values(p.own||{}).filter(o=>o&&o.dwg).sort((x,y)=>(USES.indexOf(x.purpose)-USES.indexOf(y.purpose))||String(x.op||'').localeCompare(String(y.op||''))),ok=i+'/own',oo=open_[ok]!==false;
    h+=node(ok,2,'fold','OWN DRAWINGS (imported)',ol.length?String(ol.length):'none yet',ol.length?(oo?'tw-':'tw+'):'');
-   if(oo)for(const o of ol)h+=node(ok+'/'+o.key,3,o.kind==='dxf'?'dwg':'pdf',esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):''),esc(o.name||''),'')}
+   if(oo)for(const o of ol)h+=node(ok+'/'+o.key,3,o.kind==='dxf'?'dwg':'pdf',esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):'')+(o.obs?' <span class="obsb">OBSOLETE</span>':''),esc(o.name||''),'',o.obs?'off':'')}
   for(const k of DK){const D=DEPTS[k],d=p.depts?.[k],fk=i+'/'+k,fo=open_[fk]===true;
    h+=node(fk,2,'fold',`Op ${D.op} · ${esc(D.dept)}`,d?'':'not needed',d?(fo?'tw-':'tw+'):'',d?'':'off');
    if(d&&fo){const pd=pisDocs[d.pis];h+=node(fk+'/dwg',3,'dwg','Operation print','','');h+=node(fk+'/pis',3,'pis','PIS inspection sheet',pd?`${(pd.rows||[]).length} callouts`:'','')}}}
  $('#pTree').innerHTML=h;renderPrev()}
 $('#pSearch').oninput=renderParts;
-$('#pTree').onclick=ev=>{const ld=ev.target.closest('[data-load]');if(ld){loadTarget=ld.dataset.load;$('#mFile').click();return}
+$('#pTree').onclick=ev=>{const ld=ev.target.closest('[data-load]');if(ld){masterSource(ld.dataset.load);return}
  const n=ev.target.closest('[data-n]');if(!n)return;const key=n.dataset.n,parts_=key.split('/');
  if(ev.target.closest('[data-tog]')||parts_.length===2&&(parts_[1]==='ppap'||parts_[1]==='own'||DK.includes(parts_[1]))&&(selNode===key||ev.target.classList.contains('tw')))open_[key]=!(open_[key]!==false&&!(DK.includes(parts_[1])&&open_[key]!==true));
  if(parts_.length===2&&DK.includes(parts_[1])&&selNode!==key)open_[key]=true;
@@ -1061,6 +1068,31 @@ $('#pTree').ondblclick=ev=>{const n=ev.target.closest('[data-n]');if(!n)return;c
  if(a==='own'&&b&&p.own?.[b])openDrawing(p.own[b].dwg);else if(a==='own')return;else if(a==='balloon'||a==='master')openDrawing(p.masterDwg);else if(b==='dwg')openDrawing(p.depts[a].dwg);else if(b==='pis')openPis(p.depts[a].pis)};
 let loadTarget=null;
 $('#mFile').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f||!loadTarget)return;try{await loadMaster(loadTarget,f);toast('Master drawing loaded');selNode=loadTarget+'/master';renderParts()}catch(e){toast('Could not load: '+(e?.message||e))}};
+/* delete from the parts tree: a whole part (its Shop CAD drawings and PIS; files kept online in QualityCore stay there),
+   one own drawing, one operation (print + PIS), or the master drawing (balloons kept) */
+async function partDelete(pid,a,b){const p=parts[pid];if(!p||!dbh)return;const del=async id=>{if(!id)return;try{await dbh.doc('drawings/'+id).delete()}catch{}delete drawings[id];if(dw?.id===id){dw=null;$('#empty').classList.add('show')}};
+ try{if(!a){if(!await ask(`Delete part ${p.pn} REV ${p.rev}?`,null))return;
+   await del(p.masterDwg);for(const o of Object.values(p.own||{}))await del(o?.dwg);for(const k of DK){const d=p.depts?.[k];if(d){await del(d.dwg);if(d.pis){try{await dbh.doc('pis/'+d.pis).delete()}catch{}delete pisDocs[d.pis]}}}
+   await dbh.doc('parts/'+pid).delete();delete parts[pid];selNode=null;toast('Part deleted (its files stay on the part\'s Drawings tab in QualityCore)')}
+  else if(a==='own'){const o=p.own?.[b];if(!o||!await ask(`Remove ${o.purpose||'own drawing'} "${o.name||''}" from ${p.pn}?`,null))return;await del(o.dwg);const own={...p.own};delete own[b];await dbh.doc('parts/'+pid).update({own});p.own=own;selNode=pid+'/own';toast('Drawing removed (the file stays on the part\'s Drawings tab)')}
+  else if(DK.includes(a)){const d=p.depts?.[a];if(!d||!await ask(`Remove Op ${DEPTS[a].op} ${DEPTS[a].dept} (its print and PIS) from ${p.pn}?`,null))return;await del(d.dwg);if(d.pis){try{await dbh.doc('pis/'+d.pis).delete()}catch{}delete pisDocs[d.pis]}
+   const depts={...p.depts};delete depts[a];await dbh.doc('parts/'+pid).update({depts});p.depts=depts;selNode=pid+'/'+a;toast('Operation removed')}
+  else if(a==='master'){if(!await ask(`Clear the master drawing of ${p.pn}? The balloons are kept.`,null))return;const mid=p.masterDwg,d0=drawings[mid]?.data;
+   if(d0){const d={...d0,ents:(d0.ents||[]).filter(e=>e.t==='bal'),tok:rid(),at:Date.now()};delete d.under;await dbh.doc('drawings/'+mid).set(JSON.parse(JSON.stringify(d)));drawings[mid]={name:d.name,data:d}}
+   await dbh.doc('parts/'+pid).update({master:{name:'none'}});p.master={name:'none'};toast('Master cleared')}
+  renderDwgSel();renderParts()}catch(e){toast('Could not delete: '+(e?.message||e))}}
+function masterSource(pid){const p=parts[pid];if(!p)return;
+ chooseSource(`${p.master?.kind?'Replace':'Load'} the master drawing · ${p.pn} REV ${p.rev}`,p.pn,'.pdf,.dxf,.png,.jpg,.jpeg',async r=>{
+  try{if(r.file){loadTarget=pid;if(/\.(png|jpe?g)$/i.test(r.file.name)){await loadMasterAsset(pid,r.file,null)}else await loadMaster(pid,r.file)}else await loadMasterAsset(pid,null,r.x);
+   toast('Master drawing loaded');selNode=pid+'/master';renderParts()}catch(e){toast('Could not load: '+(e?.message||e))}})}
+/* a master from a file already online in QualityCore (x), or a picture from this computer (f) */
+async function loadMasterAsset(pid,f,x){const p=parts[pid],mid=p.masterDwg||pid+'--master',cur_=drawings[mid]?.data;let master,doc={...(cur_||{name:`${p.pn} ${p.rev} · MASTER (customer print)`,part:pid,dept:'master',layers:[{name:'0',col:7,on:true,lt:'CONTINUOUS'},{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}],ents:[]})};
+ const name=x?x.name:f.name,kind=kindOfName(name);if(!kind)throw new Error('use a PDF, DXF or picture');
+ if(kind==='dxf'){const r=parseDXF(await (await shopcadAsset(x.file)).text());master={kind:'dxf',name};const bals=(doc.ents||[]).filter(e=>e.t==='bal');doc.layers=[...r.layers.filter(l=>l.name!=='BALLOON'),{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}];doc.ents=[...r.ents,...bals];delete doc.under}
+ else{let id=x?String(x.file):null;if(!id){if(!assets)throw new Error('uploads are not available in this view');const up=await assets.upload(f,{pn:p.pn,rev:p.rev,desc:p.desc,customer:p.customer});id=up.id;if(up.qcId&&!p.qcId){p.qcId=up.qcId;dbh.doc('parts/'+pid).update({qcId:up.qcId}).catch(()=>{})}}
+  master={kind:'pdf',asset:id,name};doc.ents=(doc.ents||[]).filter(e=>e.t==='bal');doc.under={on:true,page:1,op:.75}}
+ await dbh.doc('drawings/'+mid).set(JSON.parse(JSON.stringify({...doc,tok:rid(),at:Date.now()})));drawings[mid]={name:doc.name,data:JSON.parse(JSON.stringify(doc))};await dbh.doc('parts/'+pid).update({master,masterDwg:mid});p.master=master;p.masterDwg=mid;
+ if(x?.rec&&assets?.link)await assets.link(x.rec,mid)}
 async function loadMaster(pid,f){const p=parts[pid],mid=p.masterDwg||pid+'--master',cur_=drawings[mid]?.data;let master,doc={...(cur_||{name:`${p.pn} ${p.rev} · MASTER (customer print)`,part:pid,dept:'master',layers:[{name:'0',col:7,on:true,lt:'CONTINUOUS'},{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}],ents:[]})};
  if(/\.pdf$/i.test(f.name)){if(!assets)throw new Error('uploads are not available in this view');const up=await assets.upload(f,{pn:p.pn,rev:p.rev,desc:p.desc,customer:p.customer});if(up.qcId&&!p.qcId){p.qcId=up.qcId;dbh.doc('parts/'+pid).update({qcId:up.qcId}).catch(()=>{})}master={kind:'pdf',asset:up.id,name:f.name};doc.under={on:true,page:1,op:.75}}
  else if(/\.dxf$/i.test(f.name)){const r=parseDXF(await f.text());master={kind:'dxf',name:f.name};const bals=(doc.ents||[]).filter(e=>e.t==='bal');doc.layers=[...r.layers.filter(l=>l.name!=='BALLOON'),{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}];doc.ents=[...r.ents,...bals];delete doc.under}
@@ -1069,24 +1101,32 @@ async function loadMaster(pid,f){const p=parts[pid],mid=p.masterDwg||pid+'--mast
 async function renderPrev(){const box=$('#pPrev');if(!selNode){box.innerHTML='<p class="hint">Select an item in the tree. Double-click to open it.</p>';return}
  const [pid,a,b]=selNode.split('/'),p=parts[pid];if(!p){box.innerHTML='';return}const m=p.master||{},key=selNode;
  const head=(t,sub,btns)=>`<h3>${t}</h3><div class="hint">${sub}</div><div class="row">${btns}</div>`;
- if(!a){box.innerHTML=head(`${esc(p.pn)} REV ${esc(p.rev)}`,`${esc(p.desc||'')}${p.customer?' · '+esc(p.customer):''}`,`<button data-go="load">${m.kind?'Replace drawing':'Load drawing'}</button>${p.qcId&&window.QCLink?'<button data-go="qc">Open in Parts &amp; APQP</button>':''}`)+`<p class="hint">Master: ${esc(m.name||'not loaded')}. Operations: ${DK.filter(k=>p.depts?.[k]).map(k=>'Op '+DEPTS[k].op+' '+esc(DEPTS[k].dept)).join(', ')||'none yet'}.</p>`}
+ if(!a){box.innerHTML=head(`${esc(p.pn)} REV ${esc(p.rev)}`,`${esc(p.desc||'')}${p.customer?' · '+esc(p.customer):''}`,`<button data-go="load">${m.kind?'Replace drawing':'Load drawing'}</button>${p.qcId&&window.QCLink?'<button data-go="qc">Open in Parts &amp; APQP</button>':''}<button data-go="${p.obs?'unobs':'obs'}">${p.obs?'↩ Restore':'📦 Mark obsolete'}</button><button data-go="del">🗑 Delete part</button>`)+`<p class="hint">Master: ${esc(m.name||'not loaded')}. Operations: ${DK.filter(k=>p.depts?.[k]).map(k=>'Op '+DEPTS[k].op+' '+esc(DEPTS[k].dept)).join(', ')||'none yet'}.</p>`}
  else if(a==='ppap'){box.innerHTML=head('PPAP PART LAYOUT',`${esc(p.pn)} REV ${esc(p.rev)}`,'')+`<p class="hint">Master drawing and its ballooned copy come first; each operation folder below holds that operation's print and PIS.</p>`}
- else if(a==='master'){box.innerHTML=head('Master Drawing',esc(m.name||'Not loaded yet'),m.kind?`<button data-go="load">Replace drawing</button>`:`<button data-go="load" class="on">Load drawing</button>`)+'<div id="pvImg"></div>';
+ else if(a==='master'){box.innerHTML=head('Master Drawing',esc(m.name||'Not loaded yet'),m.kind?`<button data-go="load">Replace drawing</button><button data-go="del">🗑 Clear master</button>`:`<button data-go="load" class="on">Load drawing</button>`)+'<div id="pvImg"></div>';
   if(m.kind==='pdf'){const c=await getUnder(m.asset,1);if(selNode!==key)return;if(c.img){const im=document.createElement('img');im.src=c.img.toDataURL('image/png');$('#pvImg').replaceChildren(im)}else $('#pvImg').textContent=c.err?'Could not show the PDF: '+c.err:'Loading…'}
   else if(m.kind==='dxf'&&drawings[p.masterDwg])showPng(p.masterDwg,key)}
  else if(a==='balloon'){box.innerHTML=head('Ballooned Master','Customer print with inspection balloons. Balloon numbers carry into every operation print and PIS.',`<button data-go="bal" class="on">Open and balloon</button>`)+'<div id="pvImg"></div>';if(m.kind)showPng(p.masterDwg,key)}
  else if(a==='own'&&!b){box.innerHTML=head('Own drawings (imported)',`${esc(p.pn)} REV ${esc(p.rev)}`,'')+`<p class="hint">Your own drawing files for each process: a ballooned print for PPAP, inspection or PIS print, work instruction or operation print. Each one is also listed on the part's Drawings tab in QualityCore, where it can be viewed as a PDF or downloaded.</p>`}
- else if(a==='own'){const o=p.own?.[b];if(!o){box.innerHTML='';return}box.innerHTML=head(esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):''),esc(o.name||''),`<button data-go="own" class="on">Open and balloon / mark up</button>`)+'<div id="pvImg"></div>';showPng(o.dwg,key)}
+ else if(a==='own'){const o=p.own?.[b];if(!o){box.innerHTML='';return}box.innerHTML=head(esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):''),esc(o.name||''),`<button data-go="own" class="on">Open and balloon / mark up</button><button data-go="${o.obs?'unobs':'obs'}">${o.obs?'↩ Restore':'📦 Mark obsolete'}</button><button data-go="del">🗑 Remove</button>`)+'<div id="pvImg"></div>';showPng(o.dwg,key)}
  else if(DK.includes(a)){const D=DEPTS[a],d=p.depts?.[a];
   if(!d){box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Not needed for this part yet.',`<button data-go="add" class="on">Add this operation</button>`);}
   else if(b==='pis'){const pd=pisDocs[d.pis]||{rows:[]};box.innerHTML=head(`PIS · Op ${D.op} ${esc(D.dept)}`,`${(pd.rows||[]).length} callouts · ${(pd.rows||[]).filter(r=>/hour/i.test(r.freq||'')).length} hourly`,`<button data-go="pis" class="on">Open PIS</button>`)+
    `<table class="pist"><thead><tr><th>Dim. #</th><th>Characteristic</th><th>USL / LSL</th><th>Frequency</th></tr></thead><tbody>${(pd.rows||[]).map(r=>`<tr><td>${esc(r.b)}</td><td>${esc(r.char)}</td><td>${esc(r.lsl&&r.usl?r.lsl+' – '+r.usl:r.usl||'')}</td><td>${esc(r.freq||'')}</td></tr>`).join('')}</tbody></table>`}
-  else{box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Operation print and PIS',`<button data-go="dwg" class="on">Open print</button><button data-go="pis">Open PIS</button>`)+'<div id="pvImg"></div>';if(b==='dwg'||!b)showPng(d.dwg,key)}}
+  else{box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Operation print and PIS',`<button data-go="dwg" class="on">Open print</button><button data-go="pis">Open PIS</button><button data-go="del">🗑 Remove this operation</button>`)+'<div id="pvImg"></div>';if(b==='dwg'||!b)showPng(d.dwg,key)}}
  {const imp=!a?['Other','']:(a==='ppap'||a==='balloon')?['Ballooned print (PPAP)','']:(a==='own'&&!b)?['Other','']:(DK.includes(a)&&p.depts?.[a]&&!b)?['Operation print',String(DEPTS[a].op)]:null;
   if(imp&&assets?.drawing&&window.QCLink?.canEdit()){const r=box.querySelector('.row');const html=`<div class="row imp" style="flex-wrap:wrap;gap:6px;margin-top:6px"><select id="impUse" title="What this drawing is used for">${USES.map(u=>`<option ${u===imp[0]?'selected':''}>${esc(u)}</option>`).join('')}</select><input id="impOp" placeholder="Op" value="${esc(imp[1])}" style="width:64px" title="Operation / process step"><button data-go="imp">Import own drawing…</button></div><div class="hint">PDF, DXF or a picture of your own drawing for this process, e.g. your ballooned print for PPAP. It is kept with the part in QualityCore (Drawings tab) and opens here to balloon or mark up.</div>`;if(r)r.insertAdjacentHTML('afterend',html);else box.insertAdjacentHTML('beforeend',html)}}
  box.onclick=async ev=>{const g=ev.target.dataset.go;if(!g)return;if(g==='qc'){QCLink.openPart(p.qcId);return}
-  if(g==='imp'){impTarget={pid,purpose:$('#impUse')?.value||'Other',op:($('#impOp')?.value||'').trim()};$('#oFile').click();return}
-  if(g==='own'){if(p.own?.[b])openDrawing(p.own[b].dwg);return}if(g==='load'){loadTarget=pid;$('#mFile').click()}else if(g==='bal')openDrawing(p.masterDwg);else if(g==='dwg')openDrawing(p.depts[a].dwg);else if(g==='pis')openPis(p.depts[a].pis);
+  if(g==='imp'){const t={pid,purpose:$('#impUse')?.value||'Other',op:($('#impOp')?.value||'').trim()};
+   chooseSource(`Import own drawing · ${p.pn} REV ${p.rev} · ${t.purpose}${t.op?' · Op '+t.op:''}`,p.pn,'.pdf,.dxf,.png,.jpg,.jpeg,.gif,.webp,.bmp',async r=>{
+    if(r.file){impTarget=t;$('#oFile').onchange({target:{files:[r.file],value:''}});return}
+    const x=r.x,kind=kindOfName(x.name);try{const have=Object.values(p.own||{}).find(o=>String(o.file)===String(x.file));if(have&&drawings[have.dwg]){openDrawing(have.dwg);return}
+     const text=kind==='dxf'?await (await shopcadAsset(x.file)).text():null;const id=await makeOwn(pid,{file:x.file,kind,name:(x.title||x.name).replace(/\.[^.]+$/,''),purpose:t.purpose,op:t.op,rec:x.rec},text);toast('Drawing imported');openDrawing(id)}
+    catch(e){toast('Could not import: '+(e?.message||e))}});return}
+  if(g==='obs'||g==='unobs'){const v=g==='obs';if(!a){await dbh.doc('parts/'+pid).update({obs:v});p.obs=v}else if(a==='own'&&p.own?.[b]){const own={...p.own,[b]:{...p.own[b],obs:v}};await dbh.doc('parts/'+pid).update({own});p.own=own}
+   toast(v?'Marked obsolete':'Restored');renderParts();return}
+  if(g==='del'){await partDelete(pid,a,b);return}
+  if(g==='own'){if(p.own?.[b])openDrawing(p.own[b].dwg);return}if(g==='load'){masterSource(pid)}else if(g==='bal')openDrawing(p.masterDwg);else if(g==='dwg')openDrawing(p.depts[a].dwg);else if(g==='pis')openPis(p.depts[a].pis);
   else if(g==='add'){await addDept(pid,a);open_[pid+'/'+a]=true;renderParts()}}}
 async function showPng(id,key){let d=drawings[id]?.data;if(!d){try{const items=await (await fetch('library/index.json')).json();const it=items.find(x=>x.id===id);if(it)d=await (await fetch('library/'+it.file)).json()}catch{}}
  if(!d||selNode!==key){if(!d&&$('#pvImg'))$('#pvImg').textContent='Not drawn yet.';return}
