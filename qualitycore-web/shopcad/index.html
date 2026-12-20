@@ -189,7 +189,7 @@ html.pdrag iframe,html.pdrag canvas{pointer-events:none}
 <div class="dlg" id="dlg"><div><h2 id="dT"></h2><p id="dP" class="hint"></p><input id="dI" type="text" style="width:100%"><div class="row" style="justify-content:flex-end"><button id="dNo">Cancel</button><button id="dOk" class="on">OK</button></div></div></div>
 <div class="dlg" id="libDlg"><div><h2>Drawing library</h2><p class="hint">Saved part drawings. Opening one adds it to the shared drawing list.</p><div id="libList"></div><div class="row" style="justify-content:flex-end"><button id="libClose">Close</button></div></div></div>
 <section class="view show" id="vParts"><div class="vh"><h2>Parts</h2><input id="pSearch" type="text" placeholder="Search part # or description"><button id="bNewPart" class="on">New part</button><span class="sp" style="flex:1"></span><button id="bToCad">Open drawing editor</button><span id="stat2" class="chip">Connecting…</span></div>
- <div class="vb"><div class="pv"><div><div class="tree" id="pTree"></div><p class="hint" id="pEmpty"></p></div><div class="prev" id="pPrev"><p class="hint">Select an item in the tree.</p></div></div></div></section><input id="mFile" type="file" accept=".pdf,.dxf" hidden>
+ <div class="vb"><div class="pv"><div><div class="tree" id="pTree"></div><p class="hint" id="pEmpty"></p></div><div class="prev" id="pPrev"><p class="hint">Select an item in the tree.</p></div></div></div></section><input id="mFile" type="file" accept=".pdf,.dxf" hidden><input id="oFile" type="file" accept=".pdf,.dxf,.png,.jpg,.jpeg,.gif,.webp,.bmp" hidden>
 <section class="view" id="vPis"><div class="vh"><button id="pisBack">← Parts</button><h2 id="pisTitle">PIS</h2><span class="sp" style="flex:1"></span><button id="pisPull">Pull balloons…</button><button id="pisAdd">Add row</button><button id="pisPrint">Open print</button><button id="pisExport" class="on">Export PIS (.docx)</button></div>
  <div class="vb"><div class="form" id="pisHead"></div>
   <h3 style="font-size:15px;margin:18px 0 6px">Characteristics this operation controls</h3>
@@ -279,7 +279,11 @@ window.QCPanels=function(page){
   const QC = host.QC;
   const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
   const sq = new URLSearchParams(location.search);
-  if (sq.get('pn')) window.SHOPCAD_OPEN = { pn: sq.get('pn'), rev: sq.get('rev') || '', desc: sq.get('desc') || '', customer: sq.get('customer') || '' };
+  if (sq.get('pn')) {
+    window.SHOPCAD_OPEN = { pn: sq.get('pn'), rev: sq.get('rev') || '', desc: sq.get('desc') || '', customer: sq.get('customer') || '' };
+    // from the part's Drawings tab: open a Shop CAD drawing (dwg) or bring in an uploaded drawing file (imp = file id, rec = its part_drawings line)
+    ['qc', 'dwg', 'imp', 'rec', 'kind', 'name', 'purpose', 'op'].forEach(k => { if (sq.get(k)) window.SHOPCAD_OPEN[k] = sq.get(k); });
+  }
 
   /* ---------- shared documents (drawings, parts, pis): QualityCore /api/shopcad, checked every few seconds ---------- */
   const colls = {};
@@ -348,7 +352,18 @@ window.QCPanels=function(page){
     return (await QC.api('POST', 'files', { module: mod, record_id: rid, filename: file.name, data_b64: b64 })).id;
   }
   const assets = {
-    async upload(file, info) { const qid = await ensurePart(info); const id = await uploadFile('parts', qid, file); return { id: String(id), qcId: qid }; }
+    async upload(file, info) { const qid = await ensurePart(info); const id = await uploadFile('parts', qid, file); return { id: String(id), qcId: qid }; },
+    /* your own drawing for a process: a line on the part's Drawings tab with the file attached */
+    async drawing(file, info, meta) {
+      const qid = info.qcId || await ensurePart(info);
+      const r = await QC.api('POST', 'm/part_drawings', { part_id: qid, title: meta.name || file.name, purpose: meta.purpose || 'Other', op_no: meta.op || '',
+        drawing_no: info.pn || '', rev: info.rev || '', status: 'Current', notes: 'Imported in Shop CAD' });
+      let id;
+      try { id = await uploadFile('part_drawings', r.id, file); }
+      catch (e) { try { await QC.api('DELETE', 'm/part_drawings/' + r.id); } catch (e2) { } throw e; }
+      return { id: String(id), rec: r.id, qcId: qid };
+    },
+    async link(rec, dwg) { try { await QC.api('PUT', 'm/part_drawings/' + encodeURIComponent(rec), { shopcad: dwg }); } catch (e) { } }
   };
   window.shopcadAsset = async function (id) {
     const r = host.QC_CLOUD ? await fetch('/api/blob?op=raw&id=' + encodeURIComponent(id), { credentials: 'same-origin' })
@@ -624,6 +639,7 @@ function loadDoc(id,data){
  $('#empty').classList.remove('show');renderLayers();renderProps();
  if(!keepView){undo=[];redo=[];zoomExt();fitUntil=Date.now()+1500}else draw();
  if(location.hash.slice(1)!==id)history.replaceState(null,'','#'+id);
+ const ds=$('#dwgSel');if(ds&&[...ds.options].some(o=>o.value===id))ds.value=id;
 }
 function renderDwgSel(){const s=$('#dwgSel');const ids=Object.keys(drawings).sort((a,b)=>drawings[a].name.localeCompare(drawings[b].name));
  s.innerHTML=ids.length?ids.map(i=>`<option value="${esc(i)}">${esc(drawings[i].name)}</option>`).join(''):'<option>(no drawings)</option>';if(dw)s.value=dw.id}
@@ -950,6 +966,7 @@ const DEPTS={blank:{op:10,name:'BLANK & HOLE CUT',dept:'Blank & Hole Cut',code:'
  fab:{op:30,name:'CNC / FABRICATION / DRILL PRESS / ASSEMBLY / WELDING',dept:'CNC / Fabrication / Drill Press / Assembly / Welding',code:'F',file:'CNC-FAB-DRILL-ASSY-WELD'},
  coat:{op:40,name:'COATINGS',dept:'Coatings',code:'C',file:'COATINGS'}};
 const DK=Object.keys(DEPTS);
+const USES=['Customer print (master)','Ballooned print (PPAP)','Characteristics','Inspection / dimensional','Part Inspection Standard (PIS)','Work instructions','Operation print','Check fixture / template','Other'];
 const CHECK={blank:['Material grade and heat no. match the mill cert and router','Sheet thickness measured and recorded','Program matches the flat pattern at the current internal rev','First piece full layout complete and signed before running','Parts free of slag / dross build-up','Parts tagged with part no., rev and job no. before moving on','Last piece checked and saved with the job'],
  press:['Correct tooling (punch, die opening) per setup sheet','Bend direction and sequence per the print','First piece angles and flange lengths checked and signed','Inside bend radius matches the print note','No cracking or tool marks on the outside of bends','Last piece checked and saved with the job'],
  fab:['All burrs and sharp edges removed','Holes / threads checked with go / no-go gauges','Hardware installed and torqued per the print','Welds sized and located per the print, no visible defects','Parts clean, no chips or deburr media','Container labelled with part no., rev, qty and job no.','Every step on the router signed off'],
@@ -975,6 +992,9 @@ function renderParts(){const q=($('#pSearch').value||'').toLowerCase(),ids=Objec
   const md=drawings[p.masterDwg]?.data,nb=md?md.ents.filter(e=>e.t==='bal').length:0;
   h+=node(i+'/master',2,'pdf','Master Drawing',esc(m.name||'not loaded'),'',m.kind?'':'off');
   h+=node(i+'/balloon',3,'bal','Ballooned Master',m.kind?`${nb} balloons`:'load drawing first','',m.kind?'':'off');
+  {const ol=Object.values(p.own||{}).filter(o=>o&&o.dwg).sort((x,y)=>(USES.indexOf(x.purpose)-USES.indexOf(y.purpose))||String(x.op||'').localeCompare(String(y.op||''))),ok=i+'/own',oo=open_[ok]!==false;
+   h+=node(ok,2,'fold','OWN DRAWINGS (imported)',ol.length?String(ol.length):'none yet',ol.length?(oo?'tw-':'tw+'):'');
+   if(oo)for(const o of ol)h+=node(ok+'/'+o.key,3,o.kind==='dxf'?'dwg':'pdf',esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):''),esc(o.name||''),'')}
   for(const k of DK){const D=DEPTS[k],d=p.depts?.[k],fk=i+'/'+k,fo=open_[fk]===true;
    h+=node(fk,2,'fold',`Op ${D.op} · ${esc(D.dept)}`,d?'':'not needed',d?(fo?'tw-':'tw+'):'',d?'':'off');
    if(d&&fo){const pd=pisDocs[d.pis];h+=node(fk+'/dwg',3,'dwg','Operation print','','');h+=node(fk+'/pis',3,'pis','PIS inspection sheet',pd?`${(pd.rows||[]).length} callouts`:'','')}}}
@@ -982,11 +1002,11 @@ function renderParts(){const q=($('#pSearch').value||'').toLowerCase(),ids=Objec
 $('#pSearch').oninput=renderParts;
 $('#pTree').onclick=ev=>{const ld=ev.target.closest('[data-load]');if(ld){loadTarget=ld.dataset.load;$('#mFile').click();return}
  const n=ev.target.closest('[data-n]');if(!n)return;const key=n.dataset.n,parts_=key.split('/');
- if(ev.target.closest('[data-tog]')||parts_.length===2&&(parts_[1]==='ppap'||DK.includes(parts_[1]))&&(selNode===key||ev.target.classList.contains('tw')))open_[key]=!(open_[key]!==false&&!(DK.includes(parts_[1])&&open_[key]!==true));
+ if(ev.target.closest('[data-tog]')||parts_.length===2&&(parts_[1]==='ppap'||parts_[1]==='own'||DK.includes(parts_[1]))&&(selNode===key||ev.target.classList.contains('tw')))open_[key]=!(open_[key]!==false&&!(DK.includes(parts_[1])&&open_[key]!==true));
  if(parts_.length===2&&DK.includes(parts_[1])&&selNode!==key)open_[key]=true;
  selNode=key;renderParts()};
 $('#pTree').ondblclick=ev=>{const n=ev.target.closest('[data-n]');if(!n)return;const [pid,a,b]=n.dataset.n.split('/'),p=parts[pid];
- if(a==='balloon'||a==='master')openDrawing(p.masterDwg);else if(b==='dwg')openDrawing(p.depts[a].dwg);else if(b==='pis')openPis(p.depts[a].pis)};
+ if(a==='own'&&b&&p.own?.[b])openDrawing(p.own[b].dwg);else if(a==='own')return;else if(a==='balloon'||a==='master')openDrawing(p.masterDwg);else if(b==='dwg')openDrawing(p.depts[a].dwg);else if(b==='pis')openPis(p.depts[a].pis)};
 let loadTarget=null;
 $('#mFile').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f||!loadTarget)return;try{await loadMaster(loadTarget,f);toast('Master drawing loaded');selNode=loadTarget+'/master';renderParts()}catch(e){toast('Could not load: '+(e?.message||e))}};
 async function loadMaster(pid,f){const p=parts[pid],mid=p.masterDwg||pid+'--master',cur_=drawings[mid]?.data;let master,doc={...(cur_||{name:`${p.pn} ${p.rev} · MASTER (customer print)`,part:pid,dept:'master',layers:[{name:'0',col:7,on:true,lt:'CONTINUOUS'},{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}],ents:[]})};
@@ -1003,24 +1023,74 @@ async function renderPrev(){const box=$('#pPrev');if(!selNode){box.innerHTML='<p
   if(m.kind==='pdf'){const c=await getUnder(m.asset,1);if(selNode!==key)return;if(c.img){const im=document.createElement('img');im.src=c.img.toDataURL('image/png');$('#pvImg').replaceChildren(im)}else $('#pvImg').textContent=c.err?'Could not show the PDF: '+c.err:'Loading…'}
   else if(m.kind==='dxf'&&drawings[p.masterDwg])showPng(p.masterDwg,key)}
  else if(a==='balloon'){box.innerHTML=head('Ballooned Master','Customer print with inspection balloons. Balloon numbers carry into every operation print and PIS.',`<button data-go="bal" class="on">Open and balloon</button>`)+'<div id="pvImg"></div>';if(m.kind)showPng(p.masterDwg,key)}
+ else if(a==='own'&&!b){box.innerHTML=head('Own drawings (imported)',`${esc(p.pn)} REV ${esc(p.rev)}`,'')+`<p class="hint">Your own drawing files for each process: a ballooned print for PPAP, inspection or PIS print, work instruction or operation print. Each one is also listed on the part's Drawings tab in QualityCore, where it can be viewed as a PDF or downloaded.</p>`}
+ else if(a==='own'){const o=p.own?.[b];if(!o){box.innerHTML='';return}box.innerHTML=head(esc(o.purpose||'Own drawing')+(o.op?' · Op '+esc(o.op):''),esc(o.name||''),`<button data-go="own" class="on">Open and balloon / mark up</button>`)+'<div id="pvImg"></div>';showPng(o.dwg,key)}
  else if(DK.includes(a)){const D=DEPTS[a],d=p.depts?.[a];
   if(!d){box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Not needed for this part yet.',`<button data-go="add" class="on">Add this operation</button>`);}
   else if(b==='pis'){const pd=pisDocs[d.pis]||{rows:[]};box.innerHTML=head(`PIS · Op ${D.op} ${esc(D.dept)}`,`${(pd.rows||[]).length} callouts · ${(pd.rows||[]).filter(r=>/hour/i.test(r.freq||'')).length} hourly`,`<button data-go="pis" class="on">Open PIS</button>`)+
    `<table class="pist"><thead><tr><th>Dim. #</th><th>Characteristic</th><th>USL / LSL</th><th>Frequency</th></tr></thead><tbody>${(pd.rows||[]).map(r=>`<tr><td>${esc(r.b)}</td><td>${esc(r.char)}</td><td>${esc(r.lsl&&r.usl?r.lsl+' – '+r.usl:r.usl||'')}</td><td>${esc(r.freq||'')}</td></tr>`).join('')}</tbody></table>`}
   else{box.innerHTML=head(`Op ${D.op} · ${esc(D.dept)}`,'Operation print and PIS',`<button data-go="dwg" class="on">Open print</button><button data-go="pis">Open PIS</button>`)+'<div id="pvImg"></div>';if(b==='dwg'||!b)showPng(d.dwg,key)}}
- box.onclick=async ev=>{const g=ev.target.dataset.go;if(!g)return;if(g==='qc'){QCLink.openPart(p.qcId);return}if(g==='load'){loadTarget=pid;$('#mFile').click()}else if(g==='bal')openDrawing(p.masterDwg);else if(g==='dwg')openDrawing(p.depts[a].dwg);else if(g==='pis')openPis(p.depts[a].pis);
+ {const imp=!a?['Other','']:(a==='ppap'||a==='balloon')?['Ballooned print (PPAP)','']:(a==='own'&&!b)?['Other','']:(DK.includes(a)&&p.depts?.[a]&&!b)?['Operation print',String(DEPTS[a].op)]:null;
+  if(imp&&assets?.drawing&&window.QCLink?.canEdit()){const r=box.querySelector('.row');const html=`<div class="row imp" style="flex-wrap:wrap;gap:6px;margin-top:6px"><select id="impUse" title="What this drawing is used for">${USES.map(u=>`<option ${u===imp[0]?'selected':''}>${esc(u)}</option>`).join('')}</select><input id="impOp" placeholder="Op" value="${esc(imp[1])}" style="width:64px" title="Operation / process step"><button data-go="imp">Import own drawing…</button></div><div class="hint">PDF, DXF or a picture of your own drawing for this process, e.g. your ballooned print for PPAP. It is kept with the part in QualityCore (Drawings tab) and opens here to balloon or mark up.</div>`;if(r)r.insertAdjacentHTML('afterend',html);else box.insertAdjacentHTML('beforeend',html)}}
+ box.onclick=async ev=>{const g=ev.target.dataset.go;if(!g)return;if(g==='qc'){QCLink.openPart(p.qcId);return}
+  if(g==='imp'){impTarget={pid,purpose:$('#impUse')?.value||'Other',op:($('#impOp')?.value||'').trim()};$('#oFile').click();return}
+  if(g==='own'){if(p.own?.[b])openDrawing(p.own[b].dwg);return}if(g==='load'){loadTarget=pid;$('#mFile').click()}else if(g==='bal')openDrawing(p.masterDwg);else if(g==='dwg')openDrawing(p.depts[a].dwg);else if(g==='pis')openPis(p.depts[a].pis);
   else if(g==='add'){await addDept(pid,a);open_[pid+'/'+a]=true;renderParts()}}}
 async function showPng(id,key){let d=drawings[id]?.data;if(!d){try{const items=await (await fetch('library/index.json')).json();const it=items.find(x=>x.id===id);if(it)d=await (await fetch('library/'+it.file)).json()}catch{}}
  if(!d||selNode!==key){if(!d&&$('#pvImg'))$('#pvImg').textContent='Not drawn yet.';return}
- if(d.under&&d.part&&parts[d.part]?.master?.asset)await getUnder(parts[d.part].master.asset,d.under.page||1);if(selNode!==key)return;
+ if(underOf(d))await getUnder(underOf(d),d.under.page||1);if(selNode!==key)return;
  const r=await drawingPNG(d,1400);if(selNode!==key)return;const im=document.createElement('img');im.src=URL.createObjectURL(r.blob);$('#pvImg')?.replaceChildren(im)}
 async function openDrawing(id){showView('cad');if(drawings[id]){sel.clear();loadDoc(id,drawings[id].data);return}
  try{const items=await (await fetch('library/index.json')).json();const it=items.find(x=>x.id===id);if(it){const d=await (await fetch('library/'+it.file)).json();drawings[id]={name:d.name,data:d};loadDoc(id,d);renderDwgSel();await save();return}}catch{}
  toast('That drawing is not saved yet')}
 
+/* your own drawings per process (imported files): a Shop CAD drawing with the file as its underlay (PDF / picture) or its geometry (DXF) */
+let impTarget=null;
+const kindOfName=n=>/\.pdf$/i.test(n)?'pdf':/\.dxf$/i.test(n)?'dxf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(n)?'img':null;
+async function makeOwn(pid,o,text){const p=parts[pid],key='f'+o.file,id=pid+'--own-'+o.file;
+ let doc={name:`${p.pn} ${p.rev} · ${o.purpose||'Own drawing'}${o.op?' · OP '+o.op:''}${o.name?' · '+o.name:''}`,part:pid,dept:'own',
+  layers:[{name:'0',col:7,on:true,lt:'CONTINUOUS'},{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'},{name:'NOTES',col:7,on:true,lt:'CONTINUOUS'}],ents:[]};
+ if(o.kind==='dxf'){const r=parseDXF(text);doc.layers=[...r.layers.filter(l=>l.name!=='BALLOON'),{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}];doc.ents=r.ents}
+ else doc.under={on:true,page:1,op:.75,asset:String(o.file)};
+ doc=JSON.parse(JSON.stringify({...doc,tok:rid(),at:Date.now()}));
+ await dbh.doc('drawings/'+id).set(doc);drawings[id]={name:doc.name,data:doc};try{renderDwgSel()}catch{}
+ const own={...(p.own||{}),[key]:{key,dwg:id,file:String(o.file),kind:o.kind,name:o.name||'',purpose:o.purpose||'Other',op:o.op||'',rec:o.rec||null}};
+ await dbh.doc('parts/'+pid).update({own});p.own=own;
+ if(o.rec&&assets?.link)await assets.link(o.rec,id);
+ open_[pid]=true;open_[pid+'/ppap']=true;open_[pid+'/own']=true;selNode=pid+'/own/'+key;renderParts();return id}
+$('#oFile').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';const t=impTarget;impTarget=null;if(!f||!t)return;const p=parts[t.pid];if(!p)return;
+ const kind=kindOfName(f.name);if(!kind){toast('Use a PDF, DXF or picture (PNG / JPG)');return}
+ if(!assets?.drawing){toast('Uploads are not available in this view');return}
+ try{toast('Saving '+f.name+' with the part…');const text=kind==='dxf'?await f.text():null;
+  const up=await assets.drawing(f,{pn:p.pn,rev:p.rev,desc:p.desc,customer:p.customer,qcId:p.qcId},{name:f.name.replace(/\.[^.]+$/,''),purpose:t.purpose,op:t.op});
+  if(up.qcId&&!p.qcId){p.qcId=up.qcId;dbh.doc('parts/'+t.pid).update({qcId:up.qcId}).catch(()=>{})}
+  const id=await makeOwn(t.pid,{file:up.id,kind,name:f.name.replace(/\.[^.]+$/,''),purpose:t.purpose,op:t.op,rec:up.rec},text);toast('Drawing imported');openDrawing(id)}
+ catch(e){toast('Could not import: '+(e?.message||e))}};
+/* a part made on the fly when QualityCore asks for a drawing of a part Shop CAD does not have yet */
+async function quickPart(w){const pid=slug(w.pn+' '+w.rev);if(parts[pid])return pid;
+ const doc={pn:w.pn,rev:w.rev,desc:w.desc||'',customer:w.customer||'',master:{name:'none'},masterDwg:pid+'--master',depts:{},at:Date.now(),...(w.qc?{qcId:+w.qc}:{})};
+ await dbh.doc('parts/'+pid).set(doc);parts[pid]=JSON.parse(JSON.stringify(doc));return pid}
+/* an uploaded drawing (part's Drawings tab): open it in Shop CAD; a customer print becomes the master when the part has none */
+async function importExisting(pid,w){const p=parts[pid],fid=String(w.imp),kind=w.kind==='dxf'?'dxf':w.kind==='img'?'img':'pdf';
+ const have=Object.values(p.own||{}).find(o=>String(o.file)===fid);
+ if(have){const t0=Date.now();while(!drawings[have.dwg]&&Date.now()-t0<8000)await new Promise(r=>setTimeout(r,250));if(drawings[have.dwg]){open_[pid]=true;selNode=pid+'/own/'+have.key;renderParts();openDrawing(have.dwg);return}}
+ if(p.master?.kind==='pdf'&&String(p.master.asset)===fid){openDrawing(p.masterDwg);return}
+ toast('Bringing the drawing into Shop CAD…');
+ const text=kind==='dxf'?await (await shopcadAsset(fid)).text():null;
+ if(/^Customer print/i.test(w.purpose||'')&&!p.master?.kind&&kind!=='img'){
+  const mid=p.masterDwg||pid+'--master',cur_=drawings[mid]?.data;let master;const doc={...(cur_||{name:`${p.pn} ${p.rev} · MASTER (customer print)`,part:pid,dept:'master',layers:[{name:'0',col:7,on:true,lt:'CONTINUOUS'},{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}],ents:[]})};
+  if(kind==='pdf'){master={kind:'pdf',asset:fid,name:w.name||'customer print'};doc.under={on:true,page:1,op:.75}}
+  else{const r=parseDXF(text);master={kind:'dxf',name:w.name||'customer print'};doc.layers=[...r.layers.filter(l=>l.name!=='BALLOON'),{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}];doc.ents=[...r.ents,...(doc.ents||[]).filter(e=>e.t==='bal')];delete doc.under}
+  const d2=JSON.parse(JSON.stringify({...doc,tok:rid(),at:Date.now()}));await dbh.doc('drawings/'+mid).set(d2);drawings[mid]={name:d2.name,data:d2};try{renderDwgSel()}catch{}
+  await dbh.doc('parts/'+pid).update({master,masterDwg:mid});p.master=master;p.masterDwg=mid;if(w.rec&&assets?.link)await assets.link(w.rec,mid);
+  open_[pid]=true;selNode=pid+'/master';renderParts();toast('Set as the master drawing of '+p.pn);openDrawing(mid);return}
+ const id=await makeOwn(pid,{file:fid,kind,name:w.name||'',purpose:w.purpose||'Other',op:w.op||'',rec:w.rec||null},text);openDrawing(id)}
+
 /* opened from a QualityCore part: show it in the tree, or start New part with its details filled in */
 function openWanted(){const w=window.SHOPCAD_OPEN;if(!w||!partsLoaded)return;window.SHOPCAD_OPEN=null;const U=x=>String(x||'').trim().toUpperCase();
- const k=Object.keys(parts).find(i=>U(parts[i].pn)===U(w.pn)&&U(parts[i].rev)===U(w.rev));showView('parts');
+ let k=Object.keys(parts).find(i=>U(parts[i].pn)===U(w.pn)&&U(parts[i].rev)===U(w.rev));showView('parts');
+ if(w.dwg){(async()=>{if(k){selNode=k;open_[k]=true;renderParts()}const t0=Date.now();while(!drawings[w.dwg]&&Date.now()-t0<10000)await new Promise(r=>setTimeout(r,250));openDrawing(w.dwg)})();return}
+ if(w.imp){(async()=>{try{if(!dbh)throw new Error('saving is not available in this view');if(!k)k=await quickPart(w);await importExisting(k,w)}catch(e){toast('Could not open the drawing: '+(e?.message||e))}})();return}
  if(k){selNode=k;open_[k]=true;return}
  setTimeout(()=>{$('#bNewPart').click();$('#npPn').value=w.pn;$('#npRev').value=w.rev;$('#npDesc').value=w.desc;$('#npCust').value=w.customer},0)}
 /* new part */
@@ -1063,9 +1133,14 @@ async function addDept(pid,k){const p=parts[pid],D=DEPTS[k],did=pid+'--'+k,pis=p
 const underCache={};let pdfLib=null;
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 async function pdfjs(){if(pdfLib)return pdfLib;const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await loadScript(B+'pdf.worker.min.js');await loadScript(B+'pdf.min.js');pdfLib=window.pdfjsLib;return pdfLib}
-function underSrc(){if(!dw?.under||!dw.part)return null;const p=parts[dw.part];return p?.master?.kind==='pdf'?p.master.asset:null}
+function underOf(d){if(!d?.under)return null;if(d.under.asset)return String(d.under.asset);if(!d.part)return null;const p=parts[d.part];return p?.master?.kind==='pdf'?p.master.asset:null}
+function underSrc(){return underOf(dw)}
 async function getUnder(asset,page){const k=asset+'#'+page;if(underCache[k])return underCache[k];underCache[k]={loading:true};
- try{const lib=await pdfjs();const buf=await (await shopcadAsset(asset)).arrayBuffer();const pdf=await lib.getDocument({data:buf}).promise;const pg=await pdf.getPage(Math.min(page,pdf.numPages));
+ try{const buf=await (await shopcadAsset(asset)).arrayBuffer();
+  if(String.fromCharCode(...new Uint8Array(buf.slice(0,5)))!=='%PDF-'){/* a picture (PNG/JPG…) used as the underlay */
+   const bm=await createImageBitmap(new Blob([buf]));const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(bm,0,0);
+   underCache[k]={img:c,items:[],pages:1,pg:null,vp:null};if(dw&&dw.under&&underSrc()===asset){if(dw.under.s==null){dw.under.s=25.4/144;dw.under.x=0;dw.under.y=c.height*dw.under.s}zoomExt()}else draw();renderUnderBox();return underCache[k]}
+  const lib=await pdfjs();const pdf=await lib.getDocument({data:buf}).promise;const pg=await pdf.getPage(Math.min(page,pdf.numPages));
   const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
   const tc=await pg.getTextContent();const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>{const [x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5]);const h=Math.hypot(i.transform[2],i.transform[3])*2;return{s:i.str,x,y,w:(i.width||0)*2,h,rot:Math.round(Math.atan2(i.transform[1],i.transform[0])/D2R)}});
   underCache[k]={img:c,items,pages:pdf.numPages,pg,vp};if(dw&&dw.under&&underSrc()===asset&&(dw.under.page||1)===page){if(dw.under.s==null){dw.under.s=25.4/144;dw.under.x=0;dw.under.y=c.height*dw.under.s}zoomExt()}else draw();renderUnderBox()}catch(e){underCache[k]={err:String(e?.message||e)};renderUnderBox()}return underCache[k]}
@@ -1073,9 +1148,10 @@ function underBox(){const a=dw&&underSrc();if(!a||!dw.under.on)return null;const
 function drawUnder(){const a=underSrc();if(!a||!dw.under.on)return;const u=dw.under,c=underCache[a+'#'+(u.page||1)];if(!c){getUnder(a,u.page||1);return}if(!c.img)return;
  if(u.s==null){u.s=25.4/144;u.x=0;u.y=c.img.height*u.s}
  const tl=w2s([u.x,u.y]);ctx.save();ctx.globalAlpha=printMode?1:(u.op||.6);ctx.drawImage(c.img,tl[0],tl[1],c.img.width*u.s*view.s,c.img.height*u.s*view.s);ctx.restore()}
-function renderUnderBox(){const a=underSrc();$('#underBox').hidden=!a;if(!a)return;const u=dw.under,c=underCache[a+'#'+(u.page||1)];
+function renderUnderBox(){const a=underSrc();$('#underBox').hidden=!a;if(!a)return;const u=dw.under,c=underCache[a+'#'+(u.page||1)],own=u.asset?Object.values(parts[dw.part]?.own||{}).find(o=>String(o.file)===String(u.asset)):null;
+ $('#underBox h4').textContent=u.asset?'Drawing underlay (your file)':'Master drawing underlay';
  $('#uOn').textContent=u.on?'Hide':'Show';$('#uPg').value=u.page||1;$('#uOp').value=u.op||.6;
- $('#uInfo').textContent=c?.err?'Could not load the master PDF: '+c.err:c?.img?`${parts[dw.part]?.master?.name||'master'} · page ${u.page||1} of ${c.pages} · ${f2(1/((u.s||.1764)/0.1764))}:1 to paper size`:'Loading master…'}
+ $('#uInfo').textContent=c?.err?'Could not load the drawing file: '+c.err:c?.img?`${own?own.name||'your drawing':parts[dw.part]?.master?.name||'master'} · page ${u.page||1} of ${c.pages} · ${f2(1/((u.s||.1764)/0.1764))}:1 to paper size`:'Loading master…'}
 $('#uOn').onclick=()=>{begin();dw.under.on=!dw.under.on;commit();renderUnderBox()};
 $('#uPg').onchange=ev=>{begin();dw.under.page=Math.max(1,+ev.target.value||1);commit();renderUnderBox()};
 $('#uOp').oninput=ev=>{dw.under.op=+ev.target.value;draw()};$('#uOp').onchange=()=>{begin();commit()};
@@ -1285,8 +1361,11 @@ $('#pullNo').onclick=()=>$('#pullDlg').classList.remove('show');
 
 /* render a drawing to PNG (white sheet) */
 async function drawingPNG(data,wpx){const save={ctx,view,W,H,dw,dpr,sel,preview,snapPt,boxSel};const c=document.createElement('canvas');
- const tmp={id:'_',name:'',layers:data.layers,ents:data.ents,under:data.under,part:data.part};dw=tmp;let b=[1e9,1e9,-1e9,-1e9];for(const e of dw.ents){const q=bbox(e);b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]}
- if(!dw.ents.length)b=[0,0,420,297];const w=b[2]-b[0]||1,h=b[3]-b[1]||1,hp=Math.round(wpx*h/w);c.width=wpx;c.height=hp;
+ const tmp={id:'_',name:'',layers:data.layers||[],ents:data.ents||[],under:data.under,part:data.part};dw=tmp;let b=[1e9,1e9,-1e9,-1e9];for(const e of dw.ents){const q=bbox(e);b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]}
+ {const a=underOf(tmp),u=tmp.under,uc=a&&underCache[a+'#'+((u&&u.page)||1)];
+  if(uc&&uc.img&&u.on!==false&&(data.dept==='own'||data.dept==='master'||!dw.ents.length)){if(u.s==null){u.s=25.4/144;u.x=0;u.y=uc.img.height*u.s}const q=[u.x,u.y-uc.img.height*u.s,u.x+uc.img.width*u.s,u.y];
+   b=dw.ents.length?[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]:q}
+  else if(!dw.ents.length)b=[0,0,420,297]}const w=b[2]-b[0]||1,h=b[3]-b[1]||1,hp=Math.round(wpx*h/w);c.width=wpx;c.height=hp;
  ctx=c.getContext('2d');W=wpx;H=hp;dpr=1;sel=new Set();preview=null;snapPt=null;boxSel=null;const s=(wpx-20)/w;view={s,ox:10-b[0]*s,oy:hp-10+b[1]*s};printMode=true;
  try{ctx.fillStyle='#fff';ctx.fillRect(0,0,wpx,hp);drawUnder();for(const e of fillsFirst(dw.ents)){const l=layerOf(e.l);if(l&&l.on===false)continue;drawEnt(e,colOf(e),1.4)}}
  finally{printMode=false;({ctx,view,W,H,dw,dpr,sel,preview,snapPt,boxSel}=save)}
@@ -1359,7 +1438,7 @@ async function exportPIS(){const p=pisDocs[curPis],part=parts[p.part],D=DEPTS[p.
  const pn=part.pn,rev=part.rev||'',ks=DK.filter(k=>part.depts?.[k]),route=ks.map(k=>`Op ${DEPTS[k].op}: ${DEPTS[k].name}`).join(' -> ')+(ks.length?' -> SHIP.':'');
  // the ballooned drawing: this work centre's print when it has been drawn, else the ballooned master
  const pick=[part.depts?.[p.dept]?.dwg,part.masterDwg].map(id=>drawings[id]?.data).find(dd=>dd&&dd.ents&&dd.ents.length);let img=null;
- if(pick){if(pick.under&&underSrc&&parts[pick.part]?.master?.asset)await getUnder(parts[pick.part].master.asset,pick.under.page||1);img=await drawingPNG(pick,2000)}
+ if(pick){if(underOf(pick))await getUnder(underOf(pick),pick.under.page||1);img=await drawingPNG(pick,2000)}
  const r=await buildPIS({customer:part.customer,doc_no:`PIS-${pn}-OP${D.op}`,work_center:`Op ${D.op} - ${D.dept}${p.machine?'  ('+p.machine+')':''}`,
   fields:{'Customer':part.customer||'','Part Number':pn,'Drawing Number':pn,'Rev':rev,'Description':part.desc||'','Part Number (Per Router)':`${pn} REV ${rev}`,'Document Control':`PIS-${pn}-OP${D.op}`},
   routing:route,img,key:DK.map(k=>`${DEPTS[k].code} = ${DEPTS[k].dept}`).join('     |     '),check_title:`QUALITY CHECK SECTION \u2014 OP ${D.op} ${D.name} INSPECTION VERIFICATION`,
@@ -1808,8 +1887,8 @@ SCP.add({id:'det',el:$('#detDlg'),edge:'left',label:'callouts panel',min:300,max
 /* picture of one drawing for QualityCore's Part Insp. Standard / Work Instructions sheet (that page loads this one hidden) */
 window.SHOPCAD_RENDER=async(id,wpx)=>{const t0=Date.now();while(!drawings[id]&&Date.now()-t0<20000){if(dbh&&partsLoaded&&Date.now()-t0>6000)break;await new Promise(r=>setTimeout(r,250))}
  let d=drawings[id]?.data;if(!d){try{const items=await (await fetch('library/index.json')).json();const it=items.find(x=>x.id===id);if(it)d=await (await fetch('library/'+it.file)).json()}catch{}}
- if(!d||!d.ents||!d.ents.length)return null;
- if(d.under&&parts[d.part]?.master?.asset){try{await getUnder(parts[d.part].master.asset,d.under.page||1)}catch{}}
+ if(!d||!((d.ents&&d.ents.length)||underOf(d)))return null;
+ if(underOf(d)){try{await getUnder(underOf(d),d.under.page||1)}catch{}}
  const img=await drawingPNG(d,wpx||1600);const url=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(img.blob)});
  return{url,w:img.w,h:img.h}};
 setTool('select');renderProps();renderParts();
