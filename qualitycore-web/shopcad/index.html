@@ -1085,7 +1085,7 @@ async function partDelete(pid,a,b){const p=parts[pid];if(!p||!dbh)return;const d
    PIS) for one process step, so no drawing is made per step. Kept on the part as links[drawing id] = {uses, step, stepName}. */
 const LINK_USES=['Characteristics','CMM part layout','Capability study','Final inspection','Part Insp. Standard','Work instructions'];
 const MASTER_LINK={uses:['Characteristics','CMM part layout','Capability study','Final inspection','Part Insp. Standard'],step:'Final',stepName:'Final inspection'};
-const linkOf=(p,id)=>p.links?.[id]||(id===p.masterDwg?MASTER_LINK:null);
+const linkOf=(p,id)=>p.links?.[id]||(id===p.masterDwg||Object.values(p.own||{}).some(o=>o?.dwg===id&&/balloon|customer print/i.test(o.purpose||''))?MASTER_LINK:null);
 async function saveLink(pid,id,l){const p=parts[pid];const links={...(p.links||{}),[id]:l};await dbh.doc('parts/'+pid).update({links});p.links=links}
 const flowCache={};
 async function partFlow(p){const Q=qcHost();if(!Q||!p.qcId)return[];if(flowCache[p.qcId])return flowCache[p.qcId];try{flowCache[p.qcId]=await Q.api('GET','m/process_flow?part_id='+p.qcId)}catch{flowCache[p.qcId]=[]}return flowCache[p.qcId]}

@@ -3174,7 +3174,7 @@ for n in os.listdir('/data'):
     // links set in Shop CAD (Linked setups): which sheets and process step each drawing feeds. The master counts as linked to the
     // final-inspection PIS until it is set. A part whose drawings carry links shows only the drawings linked to this sheet.
     const SHEET_USE = PIS ? 'Part Insp. Standard' : 'Work instructions';
-    const linkOfD = (x, id) => (x.links && x.links[id]) || (id === x.masterDwg ? { uses: ['Characteristics', 'CMM part layout', 'Capability study', 'Final inspection', 'Part Insp. Standard'], step: 'Final', stepName: 'Final inspection' } : null);
+    const linkOfD = (x, id) => (x.links && x.links[id]) || (id === x.masterDwg || Object.values(x.own || {}).some(o => o && o.dwg === id && /balloon|customer print/i.test(o.purpose || '')) ? { uses: ['Characteristics', 'CMM part layout', 'Capability study', 'Final inspection', 'Part Insp. Standard'], step: 'Final', stepName: 'Final inspection' } : null);
     for (const x of related) {
       const ids = groups.find(g => g[1].some(id => dinfo[id] && dinfo[id].part === x));
       Object.keys(dinfo).filter(id => dinfo[id].part === x).forEach(id => {
