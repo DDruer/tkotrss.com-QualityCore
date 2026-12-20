@@ -218,7 +218,7 @@ def handle(S, h, method):
         tok = (urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get('t') or [''])[0]
         u, why = _link_user(S, tok)
         if not u:
-            qc_mcp._message_page(h, 410, 'This link does not work', why)
+            _done_page(h, 410, 'This link does not work', html.escape(why))
         else:
             _form_page(h, 200, u, tok)
         return True
@@ -227,7 +227,7 @@ def handle(S, h, method):
         tok = f.get('t', '')
         u, why = _link_user(S, tok)
         if not u:
-            qc_mcp._message_page(h, 410, 'This link does not work', why)
+            _done_page(h, 410, 'This link does not work', html.escape(why))
             return True
         pw = f.get('password', '')
         err = 'The two passwords are not the same.' if pw != f.get('confirm', '') else S.pw_problem(pw)
@@ -243,11 +243,24 @@ def handle(S, h, method):
             c.execute('UPDATE mail_links SET used=? WHERE user_id=? AND used IS NULL', (time.time(), u['id']))
             S.write_audit(u['username'], 'set password from email link', 'users', u['id'], None, {}, '')
             c.commit()
-        qc_mcp._page(h, 200, '<!doctype html><meta charset="utf-8"><title>QualityCore</title><body style="font:15px '
-                             'system-ui,sans-serif;margin:40px;color:#333"><h3>Your password is set</h3><p>You can now '
-                             '<a href="/index.html">sign in to QualityCore</a> as <b>%s</b>.</p></body>' % html.escape(u['username']))
+        _done_page(h, 200, 'Your password is set',
+                   'Taking you back to QualityCore to sign in as <b>%s</b>…' % html.escape(u['username']), redirect=True)
         return True
     return False
+
+
+# QualityCore's home page. On www.tkotrss.com '/' is the website, so this always names the app's own page.
+APP_HOME = '/index.html'
+
+
+def _done_page(h, status, title, msg, redirect=False):
+    """End of a password link: back to QualityCore's own home page (never the website or another app)."""
+    import qc_mcp
+    qc_mcp._page(h, status, '<!doctype html><meta charset="utf-8"><title>QualityCore</title>%s'
+                 '<body style="font:15px system-ui,sans-serif;margin:40px;color:#333"><h3>%s</h3><p>%s</p>'
+                 '<p><a href="%s" style="display:inline-block;padding:9px 16px;background:#2f6fb7;color:#fff;border-radius:6px;'
+                 'text-decoration:none">Open QualityCore</a></p></body>'
+                 % ('<meta http-equiv="refresh" content="3;url=%s">' % APP_HOME if redirect else '', html.escape(title), msg, APP_HOME))
 
 
 def _form_page(h, status, u, tok, error=''):

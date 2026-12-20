@@ -196,6 +196,7 @@ st, _, _, page = req('POST', '/api/mail/set-password', {'t': tok1, 'password': '
 check(st == 400 and 'not the same' in page, 'passwords must match')
 st, _, _, page = req('POST', '/api/mail/set-password', {'t': tok1, 'password': 'newpass99', 'confirm': 'newpass99'}, form=True)
 check(st == 200 and 'password is set' in page, 'password set from the link')
+check('url=/index.html' in page and 'href="/index.html"' in page, 'after setting it, back to the QualityCore home page (not the website)')
 u = S.db().execute("SELECT must_change FROM users WHERE username='jsmith'").fetchone()
 check(u['must_change'] == 0, 'no forced change after setting it from the link')
 st, hd, j, _ = req('POST', '/api/login', {'username': 'jsmith', 'password': 'newpass99'})
@@ -204,6 +205,7 @@ st, _, _, page = req('GET', '/api/mail/set-password?t=' + tok1)
 check(st == 410, 'a link works once')
 st, _, _, page = req('GET', '/api/mail/set-password?t=bogus')
 check(st == 410, 'an unknown link is refused')
+check('href="/index.html"' in page, 'a dead link points back to the QualityCore home page')
 
 # ---------------------------------------------------------------- reset -> reset email; older links stop working
 uid = S.db().execute("SELECT id FROM users WHERE username='jsmith'").fetchone()['id']
