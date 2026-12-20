@@ -274,7 +274,7 @@ window.QCPanels=function(page){
   'use strict';
   let host = null;
   try { if (window.parent !== window && window.parent.QC && window.parent.QC.api) host = window.parent; } catch (e) { host = null; }
-  if (!host) { location.replace('../#/shopcad' + location.search); return; }
+  if (!host) { location.replace('../index.html#/shopcad' + location.search); return; }
   const QC = host.QC;
   const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
   const sq = new URLSearchParams(location.search);
