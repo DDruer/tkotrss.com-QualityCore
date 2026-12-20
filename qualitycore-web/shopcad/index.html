@@ -90,6 +90,7 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 #detDlg[hidden]{display:none}#detDlg .sh{display:flex;align-items:center;justify-content:space-between}#detDlg h2{font-size:16px;margin:0}
 #sbDlg{position:fixed;right:12px;top:64px;bottom:12px;width:min(640px,96vw);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;z-index:8;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 28px #0002}
 #sbDlg[hidden]{display:none}#sbDlg .sh{display:flex;align-items:center;justify-content:space-between}#sbDlg h2{font-size:16px;margin:0}
+#sbInfo.warn{color:#9a5b00;font-weight:500}
 #sbList{flex:1;overflow:auto;border-top:1px solid var(--line)}.sbt{width:100%;border-collapse:collapse;font-size:12.5px}.sbt th{position:sticky;top:0;background:var(--panel);text-align:left;color:var(--dim);font-weight:500;padding:5px 3px;border-bottom:1px solid var(--line)}
 .sbt td{padding:3px;border-bottom:1px solid var(--line);vertical-align:top}.sbt td .hint{font-size:11px}.sbt input[type=number]{width:62px;min-height:26px;padding:2px 4px;font-size:12px}.sbt input[type=checkbox]{width:16px;height:16px}
 .sbt tr.gh td{background:var(--bg);font-weight:600;font-size:12px}.sbt tr.off td{opacity:.5}.sbt tr[data-i]:hover{background:#eef4fc}.sbt .mn,.sbt .mx{font-family:"IBM Plex Mono",monospace;white-space:nowrap}
@@ -211,7 +212,7 @@ html.pdrag iframe,html.pdrag canvas{pointer-events:none}
  <div class="row" style="justify-content:flex-end"><button id="detNo">Cancel</button><button id="detOk" class="on">Place balloons</button></div></div>
 <div class="side" id="sbDlg" hidden><div class="sh"><h2>Stamping blank &amp; check template</h2><button id="sbX" title="Close">✕</button></div>
  <p class="hint" id="sbInfo" style="margin:0"></p>
- <div class="row" id="sbScaleRow"><label title="How big the part is drawn on this print: 2 for a 2:1 view, 0.5 for 1:2">Print scale <input id="sbScale" type="number" step="any" min="0" style="width:80px"> : 1</label><button id="sbRe" title="Read the selected outline and holes again (or the whole print when nothing is selected)">Re-read selection</button></div>
+ <div class="row" id="sbScaleRow"><label title="How big the part is drawn on this print: 2 for a 2:1 view, 0.5 for 1:2">Print scale <input id="sbScale" type="number" step="any" min="0" style="width:80px"> : 1</label><button id="sbBox" title="Drag a box around the flat view of the part on the print">▭ Pick the part</button><button id="sbRe" title="Read the selected outline and holes again (or the box you drew)">Re-read</button></div>
  <details class="sbd"><summary>Default tolerances (used where the print gives none)</summary><div class="sbg">
   <label>Edge to edge ± <input id="sbD_lin" type="number" step="any" min="0"></label><label>Edge / feature location ± <input id="sbD_loc" type="number" step="any" min="0"></label>
   <label>Hole / slot / cut-out size ± <input id="sbD_size" type="number" step="any" min="0"></label><label>Angles ±° <input id="sbD_ang" type="number" step="any" min="0"></label></div></details>
@@ -748,6 +749,7 @@ function findSnap(q){const w=s2w(q),tol=10/view.s;let best=null,bd=tol;
  if(!best&&snaps.grid){const g=+$('#gStep').value||1;best=['grid',[Math.round(w[0]/g)*g,Math.round(w[1]/g)*g]]}return best}
 cv.addEventListener('pointerdown',ev=>{cv.focus();cv.setPointerCapture(ev.pointerId);const q=[ev.offsetX,ev.offsetY];
  if(ev.button===1||ev.button===0&&ev.altKey||spaceDown){pan=[q[0],q[1],view.ox,view.oy];return}
+ if(sbk&&sbk.picking&&ev.button===0){sbBoxAt=q;mScr=q;return}
  if(ev.button===2){if(pts.length&&tool==='line'){pts=[];preview=null;updPrompt();draw()}else setTool('select');return}
  if(!dw)return;const p=snapPt?snapPt[1]:applyOrtho(s2w(q));
  if(tool==='select'){
@@ -758,10 +760,13 @@ cv.addEventListener('pointerdown',ev=>{cv.focus();cv.setPointerCapture(ev.pointe
  downAt=q;click(p,ev.shiftKey)});
 cv.addEventListener('pointermove',ev=>{const q=[ev.offsetX,ev.offsetY];mScr=q;shiftDown=ev.shiftKey;
  if(pan){view.ox=pan[2]+q[0]-pan[0];view.oy=pan[3]+q[1]-pan[1];draw();return}
+ if(sbBoxAt){draw();return}
  snapPt=tool==='select'&&!gripDrag?null:findSnap(q);let p=snapPt?snapPt[1]:applyOrtho(s2w(q));mouse=p;
  $('#xy').textContent=`X ${f2(p[0])}  Y ${f2(p[1])}`+(pts.length?`   L ${f2(dist(pts[pts.length-1],p))}`:'');
  if(gripDrag){setGrip(gripDrag.e,gripDrag.k,p);renderProps()}else updPreview(p);draw()});
-cv.addEventListener('pointerup',ev=>{if(pan){pan=null;return}
+cv.addEventListener('pointerup',async ev=>{if(pan){pan=null;return}
+ if(sbBoxAt){const a=s2w(sbBoxAt),b=s2w([ev.offsetX,ev.offsetY]);sbBoxAt=null;if(dist(a,b)*view.s<8){draw();return}
+  sbk.box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];sbk.picking=false;await sbRun();renderSb();draw();return}
  if(gripDrag){gripDrag=null;commit();return}
  if(boxSel&&dw){const a=s2w(boxSel),b=s2w(mScr),x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),y0=Math.min(a[1],b[1]),y1=Math.max(a[1],b[1]);
   if(Math.abs(boxSel[0]-mScr[0])>3){const cross=mScr[0]<boxSel[0];for(const e of dw.ents){if(layerOf(e.l)?.on===false)continue;const k=bbox(e);
@@ -1063,7 +1068,7 @@ async function getUnder(asset,page){const k=asset+'#'+page;if(underCache[k])retu
  try{const lib=await pdfjs();const buf=await (await shopcadAsset(asset)).arrayBuffer();const pdf=await lib.getDocument({data:buf}).promise;const pg=await pdf.getPage(Math.min(page,pdf.numPages));
   const vp=pg.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
   const tc=await pg.getTextContent();const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>{const [x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5]);const h=Math.hypot(i.transform[2],i.transform[3])*2;return{s:i.str,x,y,w:(i.width||0)*2,h,rot:Math.round(Math.atan2(i.transform[1],i.transform[0])/D2R)}});
-  underCache[k]={img:c,items,pages:pdf.numPages};if(dw&&dw.under&&underSrc()===asset&&(dw.under.page||1)===page){if(dw.under.s==null){dw.under.s=25.4/144;dw.under.x=0;dw.under.y=c.height*dw.under.s}zoomExt()}else draw();renderUnderBox()}catch(e){underCache[k]={err:String(e?.message||e)};renderUnderBox()}return underCache[k]}
+  underCache[k]={img:c,items,pages:pdf.numPages,pg,vp};if(dw&&dw.under&&underSrc()===asset&&(dw.under.page||1)===page){if(dw.under.s==null){dw.under.s=25.4/144;dw.under.x=0;dw.under.y=c.height*dw.under.s}zoomExt()}else draw();renderUnderBox()}catch(e){underCache[k]={err:String(e?.message||e)};renderUnderBox()}return underCache[k]}
 function underBox(){const a=dw&&underSrc();if(!a||!dw.under.on)return null;const u=dw.under,c=underCache[a+'#'+(u.page||1)];if(!c||!c.img||u.s==null)return null;return[u.x,u.y-c.img.height*u.s,u.x+c.img.width*u.s,u.y]}
 function drawUnder(){const a=underSrc();if(!a||!dw.under.on)return;const u=dw.under,c=underCache[a+'#'+(u.page||1)];if(!c){getUnder(a,u.page||1);return}if(!c.img)return;
  if(u.s==null){u.s=25.4/144;u.x=0;u.y=c.img.height*u.s}
@@ -1377,7 +1382,7 @@ const IN8=3.175;
 const SB_SKIP=/^(BORDER|TITLE|TITLEBLOCK|DIM|DIMS|DIMENSIONS?|BALLOON|BALLOONS|NOTES?|TABLE|FLAG|DEFPOINTS|CENTER|CENTRE|CL|HIDDEN|TEXT|TMPL_.*)$/i;
 const SB_GEO=new Set(['line','arc','circle','poly']);
 const SB_DEF={lin:0.25,loc:0.20,size:0.10,ang:0.5};
-let sbk=null,sbHover=-1;
+let sbk=null,sbHover=-1,sbBoxAt=null;
 const sbFmt=(n,unit)=>unit==='°'?(+n).toFixed(1)+'°':(+n).toFixed(2);
 function sbTolTxt(c){const u=c.unit==='°'?'°':'',d=c.unit==='°'?1:2,p=(+c.tp).toFixed(d),m=(+c.tm).toFixed(d);return p===m?`±${p}${u}`:`+${p}${u}/-${m}${u}`}
 const sbMin=c=>c.nom-c.tm,sbMax=c=>c.nom+c.tp;
@@ -1425,12 +1430,55 @@ function sbScaleGuess(ents){const r=[];
  if(r.length){r.sort((a,b)=>a-b);const m=r[Math.floor(r.length/2)],ok=r.filter(x=>Math.abs(x/m-1)<0.03).length;if(ok>=Math.max(1,r.length/2))return{s:snap(m),how:`from ${ok} of ${r.length} dimensions`}}
  for(const e of ents)if(e.t==='text'){const m=String(e.s).match(/\b(?:VIEW|SCALE)\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)/i);if(m&&+m[2])return{s:snap(+m[1]/+m[2]),how:`from "${String(e.s).trim()}"`}}
  return{s:1,how:'no scale found on the print, 1:1 assumed'}}
+function sbScaleVote(G,nums){const Q=[G.W,G.H,...G.feats.flatMap(f=>f.k==='hole'?[f.d]:[f.w,f.h||0,f.len||0])].filter(x=>x>0.5),cand=[];
+ for(const q of Q)for(const n of nums)if(n>0.3){const r=q/n;if(r>0.02&&r<50)cand.push(r)}
+ let best=null,bs=0;for(const r of cand){const sup=Q.filter(q=>nums.some(n=>n>0.3&&Math.abs(q/n/r-1)<0.008)).length;if(sup>bs||sup===bs&&best&&Math.abs(r-Math.round(r))<Math.abs(best-Math.round(best))){bs=sup;best=r}}
+ if(!best||bs<2)return null;const STD=[10,5,4,3,2.5,2,1.5,1,0.75,0.5,0.4,1/3,0.25,0.2,0.1];const sn=STD.find(x=>Math.abs(x/best-1)<0.01);return{s:sn||+best.toFixed(4),n:bs}}
 function sbNum(s){const m=String(s).replace(/,/g,'.').replace(/^\s*\(?\s*\d+\s*[xX]\s*/,'').match(/(\d*\.?\d+)/);return m?+m[1]:NaN}
-function sbPickEnts(){const vis=e=>layerOf(e.l)?.on!==false&&SB_GEO.has(e.t);
+/* the PDF master's own lines (vector PDFs from CAD): every path on the page, in drawing units, as polylines
+   (curves flattened). Scanned PDFs have none. */
+async function sbPdfVec(){const a=underSrc();if(!a)return null;const u=dw.under,c=await getUnder(a,u.page||1);if(!c||!c.pg)return null;if(c.vec)return c.vec;
+ const lib=await pdfjs(),O=lib.OPS,ol=await c.pg.getOperatorList(),mul=(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]];
+ let ctm=c.vp.transform.slice();const st=[],out=[],T=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
+ for(let i=0;i<ol.fnArray.length;i++){const fn=ol.fnArray[i],A=ol.argsArray[i];
+  if(fn===O.save)st.push(ctm.slice());else if(fn===O.restore){if(st.length)ctm=st.pop()}
+  else if(fn===O.transform)ctm=mul(ctm,A);
+  else if(fn===O.paintFormXObjectBegin){st.push(ctm.slice());if(A&&A[0])ctm=mul(ctm,A[0])}else if(fn===O.paintFormXObjectEnd){if(st.length)ctm=st.pop()}
+  else if(fn===O.constructPath){const ops=A[0],cs=A[1];let j=0,cur=null,start=null;const flush=cl=>{if(cur&&cur.length>1)out.push({p:cur,c:cl});cur=null};
+   for(const op of ops){
+    if(op===O.moveTo){flush(false);start=T(cs[j],cs[j+1]);j+=2;cur=[start]}
+    else if(op===O.lineTo){const q=T(cs[j],cs[j+1]);j+=2;(cur=cur||[start||q]).push(q)}
+    else if(op===O.curveTo||op===O.curveTo2||op===O.curveTo3){const p0=cur?cur[cur.length-1]:start;let p1,p2,p3;
+     if(op===O.curveTo){p1=T(cs[j],cs[j+1]);p2=T(cs[j+2],cs[j+3]);p3=T(cs[j+4],cs[j+5]);j+=6}else if(op===O.curveTo2){p1=p0;p2=T(cs[j],cs[j+1]);p3=T(cs[j+2],cs[j+3]);j+=4}else{p1=T(cs[j],cs[j+1]);p2=T(cs[j+2],cs[j+3]);p3=p2;j+=4}
+     if(!p0)continue;cur=cur||[p0];for(let t=1;t<=12;t++){const w=t/12,v=1-w,b0=v*v*v,b1=3*v*v*w,b2=3*v*w*w,b3=w*w*w;cur.push([b0*p0[0]+b1*p1[0]+b2*p2[0]+b3*p3[0],b0*p0[1]+b1*p1[1]+b2*p2[1]+b3*p3[1]])}}
+    else if(op===O.closePath){if(cur&&start)cur.push(start.slice());flush(true)}
+    else if(op===O.rectangle){flush(false);const x=cs[j],y=cs[j+1],w=cs[j+2],h=cs[j+3];j+=4;out.push({p:[T(x,y),T(x+w,y),T(x+w,y+h),T(x,y+h),T(x,y)],c:true})}}
+   flush(false)}}
+ const D=q=>[u.x+q[0]*u.s,u.y-q[1]*u.s];c.vec=out.map(o=>({c:o.c,p:o.p.map(D)}));return c.vec}
+const sbInBox=(b,k)=>k[0]>=b[0]&&k[2]<=b[2]&&k[1]>=b[1]&&k[3]<=b[3];
+async function sbPickEnts(){const vis=e=>layerOf(e.l)?.on!==false&&SB_GEO.has(e.t);
  const s=dw.ents.filter(e=>sel.has(e.id)&&vis(e));if(s.length)return{ents:s,how:`${s.length} selected entities`};
+ if(sbk.box){const b=sbk.box,es=dw.ents.filter(e=>vis(e)&&!SB_SKIP.test(e.l)&&!/^BALLOON/i.test(e.l)&&sbInBox(b,bbox(e)));let pdf=0;
+  if(underSrc()&&dw.under.on!==false){const v=await sbPdfVec();for(const o of v||[]){const xs=o.p.map(q=>q[0]),ys=o.p.map(q=>q[1]);if(sbInBox(b,[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)])){pdf++;es.push({id:'pdf'+pdf,t:'poly',l:'PDF',closed:o.c,pts:o.p})}}}
+  if(!es.length)return{err:underSrc()?'No lines inside the box. This PDF may be a scan (a picture with no lines to read): trace the outline and holes with the line and circle tools, then draw the box again.':'No lines inside the box: draw it around the part\'s outline and holes.'};
+  return{ents:es,how:'the box you drew'+(pdf?` (${pdf} lines read from the PDF print)`:''),fromPdf:pdf>0}}
  const cut=dw.ents.filter(e=>vis(e)&&/^(CUT_OUTER|CUT_INNER)$/i.test(e.l));if(cut.length)return{ents:cut,how:'layers CUT_OUTER and CUT_INNER'};
  const pe=dw.ents.filter(e=>vis(e)&&/^(PART_EDGE|PART|PROFILE|OUTLINE|GEOMETRY|OBJECT|VISIBLE)$/i.test(e.l));if(pe.length)return{ents:pe,how:'layer '+pe[0].l};
+ // a customer print (PDF under the drawing, the part's master, or a sheet full of text) holds more than the part:
+ // borders, title block, other views. Ask for a box around the flat view instead of guessing.
+ if(underSrc()||dw.dept==='master'||dw.ents.filter(e=>e.t==='text').length>15)return{needBox:true};
  const all=dw.ents.filter(e=>vis(e)&&!SB_SKIP.test(e.l));return{ents:all,how:'all visible geometry outside title, border, dimension and note layers'}}
+/* the blank is completely flat and square: angled edges, chamfers and rounded corners become square corners at the
+   part's full size; square notches and steps stay. */
+function sbSquare(L){if(L.circle)return L;const P=sbPts(L).pts,n=P.length,ax=i=>{const a=P[i],b=P[(i+1)%n];return Math.abs(a[0]-b[0])<1e-3||Math.abs(a[1]-b[1])<1e-3};
+ if(P.every((_,i)=>ax(i)))return L;const s0=P.findIndex((_,i)=>ax(i));let out=[];
+ if(s0<0){const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);out=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]}
+ else{let i=s0,k=0;while(k<n){if(ax(i)){out.push(P[i]);i=(i+1)%n;k++;continue}
+   const A=P[i];let j=i,m=0;while(!ax(j)&&m<n){j=(j+1)%n;m++}const B=P[j];out.push(A);
+   if(Math.abs(A[0]-B[0])>1e-3&&Math.abs(A[1]-B[1])>1e-3){const c1=[A[0],B[1]],c2=[B[0],A[1]];out.push(!sbInPoly(c1,P)?c1:c2)}i=j;k+=m}}
+ const q=[];for(const p of out)if(!q.length||dist(q[q.length-1],p)>1e-6)q.push(p);if(q.length>1&&dist(q[0],q[q.length-1])<1e-6)q.pop();
+ const r=q.filter((p,i)=>{const a=q[(i-1+q.length)%q.length],b=q[(i+1)%q.length];return Math.abs((p[0]-a[0])*(b[1]-p[1])-(p[1]-a[1])*(b[0]-p[0]))>1e-6});
+ return{ids:L.ids,segs:r.map((p,i)=>({k:'L',a:p,b:r[(i+1)%r.length]}))}}
 function sbFeature(L){
  if(L.circle)return{k:'hole',c:L.circle.p,d:2*L.circle.r};
  const arcs=L.segs.filter(s=>s.k==='A'),lines=L.segs.filter(s=>s.k==='L');
@@ -1440,15 +1488,23 @@ function sbFeature(L){
   const c=[(arcs[0].p[0]+arcs[1].p[0])/2,(arcs[0].p[1]+arcs[1].p[1])/2];let a=Math.atan2(arcs[1].p[1]-arcs[0].p[1],arcs[1].p[0]-arcs[0].p[0])/D2R;a=((a%180)+180)%180;if(a>90)a-=180;
   return{k:'slot',c,w:2*arcs[0].r,len:dist(arcs[0].p,arcs[1].p)+2*arcs[0].r,ang:a}}
  const P=sbPts(L).pts;
+ if(!arcs.length&&P.length>=12){const c=P.reduce((a,p)=>[a[0]+p[0]/P.length,a[1]+p[1]/P.length],[0,0]),rs=P.map(p=>dist(p,c)),r=rs.reduce((a,b)=>a+b,0)/rs.length;
+  if(r>0&&rs.every(x=>Math.abs(x-r)<Math.max(0.015*r,0.01)))return{k:'hole',c,d:2*r}}
  if(!arcs.length&&P.length===4){const e=[0,1,2,3].map(i=>[P[(i+1)%4][0]-P[i][0],P[(i+1)%4][1]-P[i][1]]),dot=(u,v)=>u[0]*v[0]+u[1]*v[1];
   if(e.every((u,i)=>Math.abs(dot(u,e[(i+1)%4]))<1e-3*Math.hypot(...u)*Math.hypot(...e[(i+1)%4]))){let a=((Math.atan2(e[0][1],e[0][0])/D2R)%180+180)%180,w=Math.hypot(...e[0]),h=Math.hypot(...e[1]);
    if(a>45&&a<135){[w,h]=[h,w];a-=90}else if(a>=135)a-=180;return{k:'rect',c:[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2],w,h,ang:a}}}
- const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);return{k:'cut',c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}}
-function sbRead(S){const pick=sbPickEnts(),{loops,open}=sbLoops(pick.ents);if(!loops.length)return{err:`No closed outline found in ${pick.how}${open?` (${open} loose lines or arcs do not close)`:''}. Draw or select the part's outer profile and its holes, then try again.`};
+ const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),bw=Math.max(...xs)-Math.min(...xs),bh=Math.max(...ys)-Math.min(...ys),tw=Math.min(bw,bh),tl=Math.max(bw,bh),sa=Math.abs(sbArea(P));
+ if(!arcs.length&&P.length>=12&&tl>tw*1.05&&Math.abs(sa/((tl-tw)*tw+Math.PI*tw*tw/4)-1)<0.03)return{k:'slot',c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],w:tw,len:tl,ang:bw>=bh?0:90};
+ return{k:'cut',c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}}
+function sbRead(S,pick){let{loops,open}=sbLoops(pick.ents);
+ if(pick.fromPdf||sbk.box){const keep=[],seen=[];for(const L of loops){const q=sbPts(L).pts,a=Math.abs(sbArea(q));if(a<1)continue;
+   const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),mx=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));if(q.length<=3&&mx<6)continue;
+   const c=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];if(seen.some(o=>dist(o.c,c)<0.05&&Math.abs(o.a/a-1)<0.01))continue;seen.push({c,a});keep.push(L)}loops=keep}
+ if(!loops.length)return{err:`No closed outline found in ${pick.how}${open?` (${open} loose lines or arcs do not close)`:''}. Draw or select the part's outer profile and its holes, then try again.`};
  const ar=loops.map(L=>Math.abs(sbArea(sbPts(L).pts)));let oi=0;ar.forEach((a,i)=>{if(a>ar[oi])oi=i});
  const outerD=loops[oi],OP=sbPts(outerD).pts,xs=OP.map(p=>p[0]),ys=OP.map(p=>p[1]),o=[Math.min(...xs),Math.min(...ys)];
  const T=p=>[(p[0]-o[0])/S,(p[1]-o[1])/S],TL=L=>L.circle?{circle:{p:T(L.circle.p),r:L.circle.r/S},ids:L.ids}:{ids:L.ids,segs:L.segs.map(s=>s.k==='L'?{k:'L',a:T(s.a),b:T(s.b)}:{k:'A',p:T(s.p),r:s.r/S,s:s.s,e:s.e,rev:s.rev,a:T(s.a),b:T(s.b)})};
- const outer=TL(outerD),P=sbPts(outer).pts,W=(Math.max(...xs)-o[0])/S,H=(Math.max(...ys)-o[1])/S;
+ const outer=sbSquare(TL(outerD)),P=sbPts(TL(outerD)).pts,W=(Math.max(...xs)-o[0])/S,H=(Math.max(...ys)-o[1])/S;
  const feats=[];let skipped=0;loops.forEach((L,i)=>{if(i===oi)return;const t=TL(L),q=sbPts(t).pts;const c=q.reduce((a,p)=>[a[0]+p[0]/q.length,a[1]+p[1]/q.length],[0,0]);
   if(!sbInPoly(c,P)){skipped++;return}const f=sbFeature(t);f.loop=t;f.ids=L.ids;feats.push(f)});
  feats.sort((a,b)=>Math.abs(a.c[1]-b.c[1])>0.05?a.c[1]-b.c[1]:a.c[0]-b.c[0]);const cnt={};
@@ -1457,12 +1513,13 @@ function sbRead(S){const pick=sbPickEnts(),{loops,open}=sbLoops(pick.ents);if(!l
 
 /* callouts on the print, with their limits (own tolerance, balloon limits, or the general tolerance block) */
 function sbCallouts(S){const out=[],notes=[],vis=e=>layerOf(e.l)?.on!==false;
- const gt=genTol(dw.ents.filter(e=>e.t==='text'&&vis(e)).map(e=>String(e.s).replace(/\+\/-/g,'±')).join('\n'));
+ const gt=genTol([...dw.ents.filter(e=>e.t==='text'&&vis(e)).map(e=>String(e.s)),...(sbk.pdfLines||[]).map(l=>l.s)].map(x=>x.replace(/\+\/-/g,'±')).join('\n'));
  const add=(s,k,x)=>{s=String(s||'').replace(/\+\/-/g,'±').replace(/\s*\((?:NOTE|SEE|PER|REF\.?)\b[^)]*\)\s*$/i,'').replace(/(\+\s*\d*\.?\d+)\s*\/\s*(-)/,'$1 $2').trim();if(!s)return;k=k||classify(s);if(!k)return;const it={s,k,...x};if(['note','spec','thread','gdt'].includes(k)){notes.push(it);return}out.push(it)};
  for(const e of dw.ents){if(!vis(e))continue;
   if(e.t==='dim')add(e.txt?String(e.txt).replace('<>',f2(dimGeo(e).len/S)):f2(dimGeo(e).len/S),null);
   else if(e.t==='bal'&&e.call)add(e.call,classify(String(e.call))||'dim',e.usl!=null&&e.usl!==''?{usl:e.usl,lsl:e.lsl,bal:e.s}:{bal:e.s});
   else if(e.t==='text'&&String(e.s).length<=60)add(e.s,null)}
+ for(const l of sbk.pdfLines||[])if(l.s.length<=60)add(l.s,null);
  for(const it of out){if(it.usl==null||it.usl===''){delete it.usl;delete it.lsl;applyTol(it,gt)}it.nom=sbNum(it.s);
   it.kind=it.k==='angle'?'ang':/(^|[\sX])R\s*\.?\d/i.test(it.s)||/^R/i.test(it.s)?'rad':it.k==='hole'||/[ØøR⌀∅]/.test(it.s)?'dia':'lin'}
  return{list:out.filter(it=>it.nom>0),notes,gt}}
@@ -1478,21 +1535,18 @@ function sbChars(G,C,def){const ch=[],P=sbPts(G.outer).pts,{W,H}=G;
  push({grp:'edge',kind:'lin',short:'Overall X',label:'Overall length X (edge to edge)',nom:W,geo:{t:'h',a:A0,b:R,row:'below',far:true}});
  push({grp:'edge',kind:'lin',short:'Overall Y',label:'Overall width Y (edge to edge)',nom:H,geo:{t:'v',a:B0,b:T,row:'left',far:true}});
  const ex=new Map(),ey=new Map(),segs=G.outer.segs||[];let ri=0,ai=0;
- for(const s of segs){if(s.k==='A'){ri++;push({grp:'size',kind:'rad',short:`Edge R${ri}`,label:`Profile radius R${ri}`,nom:s.r,geo:{t:'rad',p:s.p,r:s.r,s:s.s,e:s.e}});continue}
+ for(const s of segs){if(s.k==='A')continue;
   const L=dist(s.a,s.b);if(L<0.5)continue;
   if(Math.abs(s.a[0]-s.b[0])<0.01){const x=+s.a[0].toFixed(3);if(x>0.01&&x<W-0.01&&!ex.has(x))ex.set(x,[x,(s.a[1]+s.b[1])/2])}
   else if(Math.abs(s.a[1]-s.b[1])<0.01){const y=+s.a[1].toFixed(3);if(y>0.01&&y<H-0.01&&!ey.has(y))ey.set(y,[(s.a[0]+s.b[0])/2,y])}
-  else{ai++;let a=((Math.atan2(s.b[1]-s.a[1],s.b[0]-s.a[0])/D2R)%180+180)%180;if(a>90)a=180-a;
-   push({grp:'angle',kind:'ang',unit:'°',short:`Edge ∠${ai}`,label:`Angled edge ${ai} to datum B`,nom:a,geo:{t:'ang',a:s.a,b:s.b}});
-   push({grp:'edge',kind:'lin',short:`Edge ∠${ai} length`,label:`Angled edge ${ai} length`,nom:L,geo:{t:'al',a:s.a,b:s.b}})}}
- let k=0;for(const[x,p]of[...ex].sort((a,b)=>a[0]-b[0]))push({grp:'edge',kind:'lin',short:`Edge X${++k}`,label:`Profile edge ${k} at X from datum A (edge to edge)`,nom:x,geo:{t:'h',a:A0,b:p,row:'below'}});
- k=0;for(const[y,p]of[...ey].sort((a,b)=>a[0]-b[0]))push({grp:'edge',kind:'lin',short:`Edge Y${++k}`,label:`Profile edge ${k} at Y from datum B (edge to edge)`,nom:y,geo:{t:'v',a:B0,b:p,row:'left'}});
+}
+ let k=0;for(const[x,p]of[...ex].sort((a,b)=>a[0]-b[0]))push({grp:'edge',kind:'lin',short:`Notch X${++k}`,label:`Notch / step edge ${k} at X from datum A (edge to edge)`,nom:x,geo:{t:'h',a:A0,b:p,row:'below'}});
+ k=0;for(const[y,p]of[...ey].sort((a,b)=>a[0]-b[0]))push({grp:'edge',kind:'lin',short:`Notch Y${++k}`,label:`Notch / step edge ${k} at Y from datum B (edge to edge)`,nom:y,geo:{t:'v',a:B0,b:p,row:'left'}});
  for(const f of G.feats){const nm=f.n;
   if(f.k==='hole')push({grp:'size',kind:'dia',feat:nm,short:`${nm} Ø`,label:`Hole ${nm} diameter`,nom:f.d,geo:{t:'lab',f:nm}});
   else if(f.k==='slot'){push({grp:'size',kind:'lin',feat:nm,short:`${nm} width`,label:`Slot ${nm} width`,nom:f.w,geo:{t:'lab',f:nm}});push({grp:'size',kind:'lin',feat:nm,short:`${nm} length`,label:`Slot ${nm} length`,nom:f.len,geo:{t:'lab',f:nm}})}
   else{const w=f.k==='rect'?'width':'width (extent)',h=f.k==='rect'?'height':'height (extent)',t=f.k==='rect'?'Cut-out':'Shaped cut-out';
    push({grp:'size',kind:'lin',feat:nm,short:`${nm} ${f.k==='rect'?'W':'W ext.'}`,label:`${t} ${nm} ${w}`,nom:f.w,geo:{t:'lab',f:nm}});push({grp:'size',kind:'lin',feat:nm,short:`${nm} ${f.k==='rect'?'H':'H ext.'}`,label:`${t} ${nm} ${h}`,nom:f.h,geo:{t:'lab',f:nm}})}
-  if((f.k==='slot'||f.k==='rect')&&Math.abs(f.ang)>0.05&&Math.abs(Math.abs(f.ang)-90)>0.05)push({grp:'angle',kind:'ang',unit:'°',feat:nm,short:`${nm} angle`,label:`${nm} angle to datum B`,nom:((f.ang%180)+180)%180,geo:{t:'lab',f:nm}});
   push({grp:'loc',kind:'lin',feat:nm,short:`${nm} X from A`,label:`${nm} centre X from datum A (edge to feature)`,nom:f.c[0],geo:{t:'h',a:A0,b:f.c,row:'below'}});
   push({grp:'loc',kind:'lin',feat:nm,short:`${nm} Y from B`,label:`${nm} centre Y from datum B (edge to feature)`,nom:f.c[1],geo:{t:'v',a:B0,b:f.c,row:'left'}})}
  /* feature to feature: pitch along each row (same Y) and each column (same X) of two or more features */
@@ -1506,28 +1560,43 @@ function sbTol(c,C,def){const d=c.grp==='edge'?def.lin:c.grp==='loc'||c.grp==='p
   c.src=`print "${m.s}" · default tol.`}}
 
 /* panel */
-function sbOpen(){if(!dw){toast('Open a print first');return}
+async function sbOpen(){if(!dw){toast('Open a print first');return}
  const meta=dw.meta;if(meta&&(meta.kind==='blank'||meta.kind==='template')&&meta.G){sbk={G:meta.G,chars:meta.chars,def:{...SB_DEF,...(meta.def||{})},pos:meta.pos!==false,src:meta.src||dw.id,srcName:meta.srcName||dw.name,fromBlank:true,S:1,how:'the data kept with this '+(meta.kind==='blank'?'blank print':'template'),C:null,notes:meta.notes||[]};sbShow();return}
- const g=sbScaleGuess(dw.ents);sbk={S:g.s,scaleHow:g.how,def:{...SB_DEF},pos:true,src:dw.id,srcName:dw.name};sbRun();sbShow()}
-function sbRun(){const G=sbRead(sbk.S);if(G.err){sbk.G=null;sbk.chars=[];sbk.err=G.err;return}sbk.err=null;sbk.G=G;sbk.C=sbCallouts(sbk.S);
+ const g=sbScaleGuess(dw.ents);sbk={S:g.s,scaleHow:g.how,scaleAuto:!/dimensions/.test(g.how),def:{...SB_DEF},pos:true,src:dw.id,srcName:dw.name};sbShow();await sbRun();renderSb();draw()}
+async function sbRun(){sbk.busy=true;$('#sbInfo').textContent='Reading the print…';
+ try{const pick=await sbPickEnts();
+  if(pick.err){sbk.G=null;sbk.chars=[];sbk.err=pick.err;return}
+  if(pick.needBox){sbk.G=null;sbk.chars=[];sbk.picking=true;sbk.err='Drag a box on the drawing around the flat view of the part (its outline and holes only, not the title block or other views). Shop CAD reads the lines inside it'+(underSrc()?' from the PDF print':'')+'.';return}
+  sbk.picking=false;sbk.pdfLines=null;
+  if(underSrc()){const c=await getUnder(underSrc(),dw.under.page||1),u=dw.under;if(c&&c.items&&c.img)sbk.pdfLines=textLines(c.items,c.img.width,c.img.height)}
+  if(sbk.scaleAuto&&(pick.fromPdf||sbk.box)){const g0=sbRead(1,pick);if(!g0.err){const v=sbScaleVote(g0,sbCallouts(1).list.map(i=>i.nom).filter(n=>n>0));
+    if(v){sbk.S=v.s;sbk.scaleHow=`matched to ${v.n} dimensions on the print`}
+    else{const t=(sbk.pdfLines||[]).map(l=>l.s.match(/\b(?:VIEW|SCALE)\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)/i)).find(Boolean),k0=dw.under&&dw.under.s?dw.under.s/(25.4/144):1;
+     if(t&&+t[2]){sbk.S=+t[1]/+t[2]*k0;sbk.scaleHow=`from "${t[0]}" on the print`}else{sbk.S=k0;sbk.scaleHow='no dimension on the print matched, so 1:1 is assumed: check the overall size and type the scale if it is wrong'}}}}
+  const G=sbRead(sbk.S,pick);if(G.err){sbk.G=null;sbk.chars=[];sbk.err=G.err;return}sbk.err=null;sbk.G=G;sbk.C=sbCallouts(sbk.S);
  const gt=sbk.C.gt,gl=gt[1]??gt[0]??gt[2];if(!sbk.defTyped&&(gl!=null||gt.angle!=null)){const d={...SB_DEF};if(gl!=null)d.lin=d.loc=d.size=+gl;if(gt.angle!=null)d.ang=+gt.angle;
   d._src='print general tol. ('+Object.entries(gt).map(([a,v])=>a==='angle'?`angles ±${v}°`:`${a==='0'?'X':'X.'+'X'.repeat(+a)} ±${v}`).join(', ')+')';sbk.def=d}sbk.notes=sbk.C.notes.map(n=>n.s).filter((s,i,a)=>a.indexOf(s)===i).slice(0,8);sbk.chars=sbChars(G,sbk.C,sbk.def)}
+ catch(e){console.error(e);sbk.G=null;sbk.chars=[];sbk.err='Could not read the print: '+(e?.message||e)}
+ finally{sbk.busy=false}}
 function sbShow(){$('#sbDlg').hidden=false;SCP.open('sb');renderSb();draw()}
 function renderSb(){if(!sbk)return;const G=sbk.G,ch=sbk.chars||[];
  $('#sbScale').value=+(+sbk.S).toFixed(4);$('#sbScaleRow').hidden=!!sbk.fromBlank;$('#sbRe').hidden=!!sbk.fromBlank;$('#sbMake').hidden=!!sbk.fromBlank;
+ const ready=!!(sbk.G&&ch.length&&!sbk.busy);$('#sbMake').disabled=$('#sbTmpl').disabled=!ready;$('#sbInfo').classList.toggle('warn',!ready);
  ['lin','loc','size','ang'].forEach(k=>$('#sbD_'+k).value=sbk.def[k]);$('#sbPos').checked=sbk.pos;
- if(sbk.err){$('#sbInfo').textContent=sbk.err;$('#sbList').innerHTML='';return}
+ if(sbk.err||!G){$('#sbInfo').textContent=sbk.err||'Reading the print…';$('#sbList').innerHTML='';return}
  const fk={hole:0,slot:0,rect:0,cut:0};G.feats.forEach(f=>fk[f.k]++);const fs=Object.entries(fk).filter(x=>x[1]).map(([k,n])=>n+' '+{hole:'hole',slot:'slot',rect:'cut-out',cut:'shaped cut-out'}[k]+(n>1?'s':'')).join(', ')||'no holes';
  const fromPrint=ch.filter(c=>c.src.startsWith('print')&&!/default tol/.test(c.src)).length;
- $('#sbInfo').innerHTML=`Read from ${esc(sbk.how||G.how)}${sbk.fromBlank?'':` at print scale ${esc(f2(sbk.S))}:1 (${esc(sbk.scaleHow||'typed')})`}. Blank ${f2(G.W)} × ${f2(G.H)} mm with ${esc(fs)}. ${ch.length} characteristics: ${fromPrint} take their tolerance from a callout on the print, the rest use ${sbk.def._src?esc(sbk.def._src):'the defaults below'}. Datum A is the left edge, datum B the bottom edge.`+(G.skipped?` ${G.skipped} closed shape(s) outside the profile were left out.`:'')+(G.open?` ${G.open} loose line(s) or arc(s) did not close and were left out.`:'')+(sbk.fromBlank?'':' Wrong outline? Select the profile and its holes on the canvas and press Re-read selection.');
+ $('#sbInfo').innerHTML=`Read from ${esc(sbk.how||G.how)}${sbk.fromBlank?'':` at print scale ${esc(f2(sbk.S))}:1 (${esc(sbk.scaleHow||'typed')})`}. Blank ${f2(G.W)} × ${f2(G.H)} mm with ${esc(fs)}. ${ch.length} characteristics: ${fromPrint} take their tolerance from a callout on the print, the rest use ${sbk.def._src?esc(sbk.def._src):'the defaults below'}. Datum A is the left edge, datum B the bottom edge. The blank is flat and square: angled edges and rounded corners are squared to full size; holes, slots, cut-outs and square notches are kept.`+(G.skipped?` ${G.skipped} closed shape(s) outside the profile were left out.`:'')+(G.open?` ${G.open} loose line(s) or arc(s) did not close and were left out.`:'')+(sbk.fromBlank?'':' Wrong outline? Press ▭ Pick the part and drag a box around the flat view, or select the outline and holes and press Re-read.');
  const g={edge:'Edge to edge',loc:'Edge to feature',pitch:'Feature to feature',size:'Feature size',angle:'Angles'};
  $('#sbList').innerHTML=`<table class="sbt"><thead><tr><th></th><th>#</th><th>Characteristic</th><th>Nominal</th><th>+ tol</th><th>− tol</th><th>Min</th><th>Max</th></tr></thead><tbody>`+
   ch.map((c,i)=>`${i===0||ch[i-1].grp!==c.grp?`<tr class="gh"><td colspan="8">${g[c.grp]}</td></tr>`:''}<tr data-i="${i}" class="${c.on?'':'off'}"><td><input type="checkbox" data-f="on" ${c.on?'checked':''} aria-label="Include ${esc(c.label)}"></td><td>${c.n}</td><td>${esc(c.label)}<div class="hint">${esc(c.src==='default'?(sbk.def._src||'default tolerance'):c.src.replace('default tol.',sbk.def._src?'general tol.':'default tol.'))}</div></td><td>${c.kind==='dia'?'Ø':c.kind==='rad'?'R':''}${sbFmt(c.nom,c.unit)}</td>
    <td><input type="number" step="any" min="0" data-f="tp" value="${+c.tp}"></td><td><input type="number" step="any" min="0" data-f="tm" value="${+c.tm}"></td><td class="mn">${sbFmt(sbMin(c),c.unit)}</td><td class="mx">${sbFmt(sbMax(c),c.unit)}</td></tr>`).join('')+'</tbody></table>'}
 $('#bBlank').onclick=sbOpen;
 const sbClose=()=>{sbk=null;sbHover=-1;$('#sbDlg').hidden=true;draw()};$('#sbX').onclick=sbClose;
-$('#sbScale').onchange=ev=>{const v=+ev.target.value;if(!(v>0))return toast('Type the print scale, e.g. 2 for a 2:1 view');sbk.S=v;sbk.scaleHow='typed';sbRun();renderSb();draw()};
-$('#sbRe').onclick=()=>{sbRun();renderSb();draw();if(!sel.size)toast('Nothing selected: read the whole print again')};
+$('#sbScale').onchange=async ev=>{const v=+ev.target.value;if(!(v>0))return toast('Type the print scale, e.g. 2 for a 2:1 view');sbk.S=v;sbk.scaleHow='typed';sbk.scaleAuto=false;await sbRun();renderSb();draw()};
+$('#sbRe').onclick=async()=>{await sbRun();renderSb();draw()};
+$('#sbBox').onclick=()=>{if(!sbk)return;sel.clear();sbk.box=null;sbk.G=null;sbk.chars=[];sbk.picking=true;sbk.scaleAuto=true;
+ sbk.err='Drag a box on the drawing around the flat view of the part (its outline and holes only, not the title block or other views).';renderSb();draw()};
 for(const k of['lin','loc','size','ang'])$('#sbD_'+k).onchange=ev=>{const v=+ev.target.value;if(!(v>=0))return;sbk.defTyped=true;sbk.def[k]=v;delete sbk.def._src;
  for(const c of sbk.chars||[]){const ck=c.grp==='edge'?'lin':c.grp==='loc'||c.grp==='pitch'?'loc':c.grp==='angle'?'ang':'size';if(ck===k&&c.src!=='typed'&&(c.src==='default'||/default tol/.test(c.src))){c.tp=c.tm=v}}renderSb()};
 $('#sbPos').onchange=ev=>{sbk.pos=ev.target.checked};
@@ -1537,7 +1606,11 @@ $('#sbList').oninput=ev=>{const tr=ev.target.closest('tr[data-i]');if(!tr)return
 $('#sbList').onmouseover=ev=>{const tr=ev.target.closest('tr[data-i]'),i=tr?+tr.dataset.i:-1;if(i!==sbHover){sbHover=i;draw()}};
 $('#sbList').onmouseleave=()=>{sbHover=-1;draw()};
 /* highlight the hovered characteristic on the print */
-function drawSb(){if(!sbk?.G||sbk.fromBlank||dw?.id!==sbk.src)return;const G=sbk.G,S=sbk.S,D=p=>w2s([p[0]*S+G.o[0],p[1]*S+G.o[1]]);
+function drawSb(){if(sbk&&dw?.id===sbk.src){ctx.save();ctx.strokeStyle='#ff7a00';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);
+  if(sbBoxAt){ctx.strokeRect(Math.min(sbBoxAt[0],mScr[0]),Math.min(sbBoxAt[1],mScr[1]),Math.abs(mScr[0]-sbBoxAt[0]),Math.abs(mScr[1]-sbBoxAt[1]))}
+  else if(sbk.box){const a=w2s([sbk.box[0],sbk.box[3]]),b=w2s([sbk.box[2],sbk.box[1]]);ctx.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1])}
+  if(sbk.picking&&!sbBoxAt){ctx.setLineDash([]);ctx.fillStyle='#ff7a00';ctx.font='600 14px system-ui,sans-serif';ctx.fillText('Drag a box around the flat view of the part',16,28)}ctx.restore()}
+ if(!sbk?.G||sbk.fromBlank||dw?.id!==sbk.src)return;const G=sbk.G,S=sbk.S,D=p=>w2s([p[0]*S+G.o[0],p[1]*S+G.o[1]]);
  ctx.save();ctx.setLineDash([]);ctx.lineWidth=2;ctx.strokeStyle='#2fbf4f66';
  const P=sbPts(G.outer).pts.map(D);ctx.beginPath();P.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.stroke();
  for(const f of G.feats){const q=sbPts(f.loop).pts.map(D);ctx.beginPath();q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.stroke()}
@@ -1551,12 +1624,12 @@ function drawSb(){if(!sbk?.G||sbk.fromBlank||dw?.id!==sbk.src)return;const G=sbk
 function sbData(){const chars=sbk.chars.filter(c=>c.on).map(c=>({...c}));const G={...sbk.G};delete G.ids;
  return{G,chars,def:sbk.def,pos:sbk.pos,src:sbk.src,srcName:sbk.srcName,notes:sbk.notes||[],scale:sbk.S,made:new Date().toISOString()}}
 async function sbSave(name,doc){const id=uniqueId(name);doc.name=name;doc.tok=rid();doc.at=Date.now();
- if(dbh)await dbh.doc('drawings/'+id).set(JSON.parse(JSON.stringify(doc)));drawings[id]={name,data:doc};sel.clear();loadDoc(id,doc);renderDwgSel();if(!dbh)save();requestAnimationFrame(zoomExt);return id}
+ if(dbh)await dbh.doc('drawings/'+id).set(JSON.parse(JSON.stringify(doc)));drawings[id]={name,data:doc};sel.clear();loadDoc(id,doc);renderDwgSel();showView('cad');if(!dbh)save();requestAnimationFrame(zoomExt);return id}
 const SB_LAYERS=(xs)=>[['0',7],['BORDER',7],['TITLE',7],['TABLE',7],['NOTES',7],...xs].map(([n,c,lt,on])=>({name:n,col:c,on:on!==false,lt:lt||'CONTINUOUS'}));
-const sbBase=n=>String(n||'drawing').replace(/\s*·\s*(STAMPING BLANK|CHECK TEMPLATE.*)$/i,'');
+const sbBase=n=>String(n||'drawing').replace(/\s*·\s*(STAMPING BLANK|CHECK TEMPLATE.*)$/i,'').replace(/\s*·\s*MASTER\b.*$/i,'');
 
 /* ---------- the stamping blank print ---------- */
-$('#sbMake').onclick=async()=>{if(!sbk?.G)return;const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
+$('#sbMake').onclick=async()=>{if(!sbk?.G)return toast(sbk?.err||'Pick the part on the print first');const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
  try{const doc=sbBlankDoc(data);await sbSave(`${sbBase(sbk.srcName)} · STAMPING BLANK`,doc);sbClose();toast('Stamping blank print made: Stamping blank again turns it into a check template');log(`Stamping blank: ${data.chars.length} characteristics`)}
  catch(e){console.error(e);toast('Could not make the blank print: '+(e.message||e))}};
 function sbBlankDoc(data){const G=data.G,ch=data.chars,E=[],part=dw.part?parts[dw.part]:null;
@@ -1624,7 +1697,7 @@ function sbBlankDoc(data){const G=data.G,ch=data.chars,E=[],part=dw.part?parts[d
  return{layers,ents:E,...(dw.part?{part:dw.part,dept:''}:{}),meta:{kind:'blank',...data,viewScale:S}}}
 
 /* ---------- the 1:1 check template ---------- */
-$('#sbTmpl').onclick=async()=>{if(!sbk?.G)return;const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
+$('#sbTmpl').onclick=async()=>{if(!sbk?.G)return toast(sbk?.err||'Pick the part on the print first');const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
  try{const doc=sbTemplateDoc(data);await sbSave(`${sbBase(sbk.srcName)} · CHECK TEMPLATE 1:1`,doc);sbClose();toast('Check template made at 1:1: print it with Print 1:1 at 100% (actual size)');log('Check template made')}
  catch(e){console.error(e);toast('Could not make the template: '+(e.message||e))}};
 function sbTemplateDoc(data){const G=data.G,ch=data.chars,E=[],GOOD='#3cb44b',BAD='#e53935',part=dw.part?parts[dw.part]:null;
