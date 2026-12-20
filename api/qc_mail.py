@@ -245,7 +245,7 @@ def handle(S, h, method):
             c.commit()
         qc_mcp._page(h, 200, '<!doctype html><meta charset="utf-8"><title>QualityCore</title><body style="font:15px '
                              'system-ui,sans-serif;margin:40px;color:#333"><h3>Your password is set</h3><p>You can now '
-                             '<a href="/">sign in to QualityCore</a> as <b>%s</b>.</p></body>' % html.escape(u['username']))
+                             '<a href="/index.html">sign in to QualityCore</a> as <b>%s</b>.</p></body>' % html.escape(u['username']))
         return True
     return False
 
