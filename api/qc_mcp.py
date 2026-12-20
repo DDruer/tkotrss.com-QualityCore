@@ -999,7 +999,7 @@ def _attach_file(S, sess, h, uname, a):
             'link': '%s/api/files/%s' % (base_url(h), fid)}
 
 
-_ENT_TYPES = ('line', 'circle', 'arc', 'poly', 'text', 'dim', 'bal')
+_ENT_TYPES = ('line', 'circle', 'arc', 'poly', 'text', 'dim', 'bal', 'fill')
 
 
 def _drawing(S, sess, uname, name, a):

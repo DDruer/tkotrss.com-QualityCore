@@ -83,9 +83,18 @@ older than 15 minutes, left by a server that was stopped, is taken over. Test: `
 
 ## Part Insp. Standard and Work Instructions sheets
 In a part's workbook, the **Part Insp. Standard** and **Work Instructions** tabs show one sheet per drawing, laid out like
-the shop's sample Part Inspection Standard (PIS-10066-F, `qualitycore-web/shopcad/PIS_template.docx`): work center, job
-header, the ballooned 2D drawing, the dimensional inspection log / instruction steps, the quality check section and the
-final lot disposition. Everything is edited in place and saved when you leave a box.
+the master Part Inspection Standard (`qualitycore-web/shopcad/PIS_template.docx`, a blank template: headings, tables and
+wording only): work center, job header, the ballooned 2D drawing, the dimensional inspection log / instruction steps, the
+quality check section and the final lot disposition. Everything is edited in place and saved when you leave a box.
+The part page's **📄 Inspection sheet (PIS)** button opens it.
+- **The PIS is completed from the balloon print**: the first time a ballooned drawing is picked, every balloon becomes a
+  line, with the balloon's USL / LSL when it has them (Shop CAD Stamping blank balloons do).
+- **⬇ Word PIS (.docx)** fills the master template from the sheet (header, ballooned drawing in the drawing box, every
+  line, quality check requirements, sign-off). Shop CAD's own Export PIS uses the same template and filler.
+- **📄 PIS layout…**: the master is the only working PIS. When a customer wants its own data block, download the master,
+  change only section 1 in Word (a label such as "Job Number:" in one cell, its value in the next), and upload it for
+  that customer. That customer's sheets then fill into it (kept in Shop CAD collection `pistpl`, one per customer).
+  Boxes are found by their labels, so a re-arranged data block still fills.
 - **Part / sub-part drawing** lists the Shop CAD master and operation prints of the part, of its sub-parts (Shop CAD part
   numbers starting with the part number, e.g. 12345-01) and matching library drawings. "Whole part" holds lines not on a
   drawing yet (for example lines from Sync from control plan).

@@ -88,6 +88,12 @@ select,input[type=text],input[type=number],textarea{background:var(--bg);border:
 .form .f{grid-template-columns:120px minmax(0,1fr)}
 #detDlg{position:fixed;right:12px;top:64px;bottom:12px;width:min(480px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;z-index:8;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 28px #0002}
 #detDlg[hidden]{display:none}#detDlg .sh{display:flex;align-items:center;justify-content:space-between}#detDlg h2{font-size:16px;margin:0}
+#sbDlg{position:fixed;right:12px;top:64px;bottom:12px;width:min(640px,96vw);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;z-index:8;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 28px #0002}
+#sbDlg[hidden]{display:none}#sbDlg .sh{display:flex;align-items:center;justify-content:space-between}#sbDlg h2{font-size:16px;margin:0}
+#sbList{flex:1;overflow:auto;border-top:1px solid var(--line)}.sbt{width:100%;border-collapse:collapse;font-size:12.5px}.sbt th{position:sticky;top:0;background:var(--panel);text-align:left;color:var(--dim);font-weight:500;padding:5px 3px;border-bottom:1px solid var(--line)}
+.sbt td{padding:3px;border-bottom:1px solid var(--line);vertical-align:top}.sbt td .hint{font-size:11px}.sbt input[type=number]{width:62px;min-height:26px;padding:2px 4px;font-size:12px}.sbt input[type=checkbox]{width:16px;height:16px}
+.sbt tr.gh td{background:var(--bg);font-weight:600;font-size:12px}.sbt tr.off td{opacity:.5}.sbt tr[data-i]:hover{background:#eef4fc}.sbt .mn,.sbt .mx{font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+.sbd summary{cursor:pointer;font-size:13px;color:var(--dim)}.sbg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0;font-size:12.5px}.sbg label{display:flex;justify-content:space-between;gap:6px;align-items:center}.sbg input{width:70px;min-height:28px}
 #detList{flex:1;overflow:auto;border-top:1px solid var(--line);padding-top:4px}.dr{display:grid;grid-template-columns:20px 12px 118px 1fr;gap:6px;align-items:center;padding:4px 2px;border-bottom:1px solid var(--line)}
 .dr input[type=checkbox]{width:16px;height:16px}.dr .sw{width:12px;height:12px;border-radius:50%}.dr select,.dr input[type=text]{font-size:12px;padding:3px 5px;min-width:0}.dr .hint{grid-column:3/5;margin:0;font-size:11px}.dr.had{opacity:.55}.dr:hover{background:#eef4fc}
 .ck{display:flex;gap:8px;align-items:center;margin:6px 0}.ck input{width:18px;height:18px}
@@ -136,7 +142,7 @@ html.pdrag iframe,html.pdrag canvas{pointer-events:none}
   <button id="bParts" class="on">Parts</button><h1 id="crumb">Shop CAD 2D</h1>
   <select id="dwgSel" aria-label="Drawing"></select>
   <button id="bNew">New</button><button id="bRen">Rename</button><button id="bDup">Duplicate</button><button id="bDel">Delete</button>
-  <button id="bLib">Library</button><button id="bOpen">Open DXF</button><button id="bSave">Save DXF</button>
+  <button id="bLib">Library</button><button id="bOpen">Open DXF</button><button id="bSave">Save DXF</button><button id="bPrint" title="Print the open drawing at true size (1:1), tiled over pages, or fitted to one page">Print 1:1</button>
   <input id="file" type="file" accept=".dxf" hidden>
   <span class="sp"></span>
   <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button><button id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
@@ -149,6 +155,7 @@ html.pdrag iframe,html.pdrag canvas{pointer-events:none}
   <label>step <input id="gStep" type="number" value="1" step="0.5" min="0.1"></label>
   <button id="bOrtho" title="Ortho (F8)">Ortho</button>
   <button id="bAuto" title="Find callouts on the master and place balloons">Auto-balloon</button>
+  <button id="bBlank" title="Turn this print into a stamping blank print with min / max limits, and a 1:1 check template">Stamping blank</button>
   <span style="margin-left:10px">Balloon type</span>
   <select id="balKind"><option value="dim">Dimension (green)</option><option value="note">Note (red)</option><option value="hole">Hole Ø (teal)</option><option value="thread">Thread (cyan)</option><option value="gdt">GD&amp;T (purple)</option><option value="angle">Angle (lime)</option><option value="spec">Material / finish (brown)</option><option value="ref">Reference (grey)</option><option value="title">Title block (blue)</option><option value="int">Internal (orange)</option></select>
   <label title="Balloon colour">balloon <input type="color" id="balCol" value="#2fbf4f"></label><label title="Arrow / leader colour">arrow <input type="color" id="arrCol" value="#2fbf4f"></label>
@@ -202,6 +209,20 @@ html.pdrag iframe,html.pdrag canvas{pointer-events:none}
  <div class="row"><button id="detClaude" class="on" title="Claude looks at the print image: works on scanned and outlined-text PDFs">Read print with Claude</button><button id="detAll">Tick all</button><button id="detNone">Untick all</button></div>
  <div id="detList"></div>
  <div class="row" style="justify-content:flex-end"><button id="detNo">Cancel</button><button id="detOk" class="on">Place balloons</button></div></div>
+<div class="side" id="sbDlg" hidden><div class="sh"><h2>Stamping blank &amp; check template</h2><button id="sbX" title="Close">✕</button></div>
+ <p class="hint" id="sbInfo" style="margin:0"></p>
+ <div class="row" id="sbScaleRow"><label title="How big the part is drawn on this print: 2 for a 2:1 view, 0.5 for 1:2">Print scale <input id="sbScale" type="number" step="any" min="0" style="width:80px"> : 1</label><button id="sbRe" title="Read the selected outline and holes again (or the whole print when nothing is selected)">Re-read selection</button></div>
+ <details class="sbd"><summary>Default tolerances (used where the print gives none)</summary><div class="sbg">
+  <label>Edge to edge ± <input id="sbD_lin" type="number" step="any" min="0"></label><label>Edge / feature location ± <input id="sbD_loc" type="number" step="any" min="0"></label>
+  <label>Hole / slot / cut-out size ± <input id="sbD_size" type="number" step="any" min="0"></label><label>Angles ±° <input id="sbD_ang" type="number" step="any" min="0"></label></div></details>
+ <label class="ck"><input type="checkbox" id="sbPos" checked> Template: hole and slot bands include their location tolerance</label>
+ <div id="sbList"></div>
+ <div class="row" style="justify-content:flex-end"><button id="sbTmpl" title="1:1 sheet: min and max lines, green between them, 1/8 in red band outside">Make check template 1:1</button><button id="sbMake" class="on">Make blank print</button></div></div>
+<div class="dlg" id="prDlg"><div><h2>Print</h2><p class="hint" id="prInfo"></p>
+ <div class="f"><label>Paper</label><select id="prPaper"><option value="letter">Letter 8.5 × 11 in</option><option value="legal">Legal 8.5 × 14 in</option><option value="tabloid">Tabloid 11 × 17 in</option><option value="a4">A4</option><option value="a3">A3</option></select></div>
+ <div class="f"><label>Size</label><select id="prMode"><option value="tile">1:1 true size (tiled pages)</option><option value="fit">Fit to one page (not to scale)</option></select></div>
+ <p class="hint">In the print window set Scale to 100% / Actual size (not "Fit to page"), then check the 100 mm and 4 in bars with a rule.</p>
+ <div class="row" style="justify-content:flex-end"><button id="prNo">Cancel</button><button id="prOk" class="on">Print</button></div></div></div>
 <div class="toast" id="toast"></div>
 <script>/* Panels: every menu / side panel can be hidden (small arrow button on its edge) and resized (drag its edge line;
    double-click the line to go back to the normal size). Sizes are remembered in this browser. */
@@ -428,6 +449,8 @@ window.QCPanels=function(page){
     opened: id => QC.claudeOpenedText(id)
   };
 
+  /* customer PIS layouts (Word files) kept in shopcad/pistpl, one per customer */
+  window.SHOPCAD_TPL = { get: async id => { try { return await QC.api('GET', 'shopcad/pistpl/' + encodeURIComponent(id)); } catch (e) { if (e && e.status === 404) return null; throw e; } } };
   const services = { db, assets, downloads, sample, handoff };
   window.claude = { use: async name => { if (!services[name]) throw new Error('not available'); return services[name]; } };
 })();
@@ -477,6 +500,7 @@ function bbox(e){
  case'poly':{const xs=e.pts.map(p=>p[0]),ys=e.pts.map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
  case'text':{const w=textW(e),x=e.p[0]-(e.ha===1?w/2:e.ha===2?w:0);return[x,e.p[1]-e.h*.3,x+w,e.p[1]+e.h*1.1]}
  case'dim':{const g=dimGeo(e),ps=[e.a,e.b,g.q1,g.q2];const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
+ case'fill':{const ps=(e.rings||[]).flat();if(!ps.length)return[0,0,0,0];const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
  case'bal':{const r=e.r||3.2;return[Math.min(e.p[0]-r,e.to[0]),Math.min(e.p[1]-r,e.to[1]),Math.max(e.p[0]+r,e.to[0]),Math.max(e.p[1]+r,e.to[1])]}
  }return[0,0,0,0]}
 function hit(e,p){
@@ -488,6 +512,7 @@ function hit(e,p){
  case'text':{const b=bbox(e);return p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3]?0:1e9}
  case'dim':{const g=dimGeo(e);return Math.min(segD(p,g.q1,g.q2),segD(p,e.a,g.q1),segD(p,e.b,g.q2))}
  case'bal':{const r=e.r||3.2;return Math.min(Math.max(0,dist(p,e.p)-r),segD(p,e.p,e.to))}
+ case'fill':{let m=1e9;for(const r of e.rings||[])for(let i=0;i<r.length;i++)m=Math.min(m,segD(p,r[i],r[(i+1)%r.length]));return m}
  }return 1e9}
 function snapPts(e){
  const o=[];const add=(k,p)=>o.push([k,p]);
@@ -512,7 +537,7 @@ function grips(e){
  }return[]}
 function setGrip(e,k,p){if(k==='r')e.r=Math.max(.01,dist(p,e.p));else if(k.startsWith('pts.'))e.pts[+k.slice(4)]=p;else e[k]=p}
 function moveEnt(e,dx,dy){const m=p=>[p[0]+dx,p[1]+dy];
- for(const k of['a','b','p','base','to'])if(e[k])e[k]=m(e[k]);if(e.pts)e.pts=e.pts.map(m)}
+ for(const k of['a','b','p','base','to'])if(e[k])e[k]=m(e[k]);if(e.pts)e.pts=e.pts.map(m);if(e.rings)e.rings=e.rings.map(r=>r.map(m))}
 
 /* ---------- view ---------- */
 const w2s=p=>[view.ox+p[0]*view.s,view.oy-p[1]*view.s];
@@ -535,6 +560,7 @@ function drawEnt(e,col,wid){
  case'circle':{const c=w2s(e.p);ctx.beginPath();ctx.arc(c[0],c[1],e.r*view.s,0,Math.PI*2);ctx.stroke();break}
  case'arc':{const c=w2s(e.p);ctx.beginPath();ctx.arc(c[0],c[1],e.r*view.s,-e.s*D2R,-e.e*D2R,true);ctx.stroke();break}
  case'poly':{ctx.beginPath();e.pts.forEach((p,i)=>{const q=w2s(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});if(e.closed)ctx.closePath();ctx.stroke();break}
+ case'fill':{ctx.save();ctx.globalAlpha=e.op??0.5;ctx.beginPath();for(const r of e.rings||[])r.forEach((p,i)=>{const q=w2s(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])}),ctx.closePath();ctx.fill('evenodd');ctx.restore();break}
  case'text':ctx.setLineDash([]);txt(String(e.s),e.p,e.h,e.ha,e.va,e.rot);break;
  case'dim':{ctx.setLineDash([]);const g=dimGeo(e),h=e.h||2.5;line(e.a,g.q1);line(e.b,g.q2);line(g.q1,g.q2);
   const L=dist(g.q1,g.q2)||1,u=[(g.q2[0]-g.q1[0])/L,(g.q2[1]-g.q1[1])/L];arrow(g.q1,[-u[0],-u[1]],h*.8);arrow(g.q2,u,h*.8);
@@ -546,6 +572,7 @@ function drawEnt(e,col,wid){
   ctx.strokeStyle=ctx.fillStyle=col;if(e.fill){const c2=w2s(e.p);ctx.save();ctx.globalAlpha=.18;ctx.beginPath();ctx.arc(c2[0],c2[1],r*view.s,0,Math.PI*2);ctx.fill();ctx.restore()}
   txt(String(e.s),e.p,String(e.s).length>2?r*.55:r*.68,1,2,0);break}
  }}
+const fillsFirst=es=>es.some(e=>e.t==='fill')?[...es.filter(e=>e.t==='fill'),...es.filter(e=>e.t!=='fill')]:es;
 function draw(){
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--cv')||'#0d1116';ctx.fillRect(0,0,W,H);
  // grid
@@ -553,9 +580,10 @@ function draw(){
  if(dw&&!printMode){let g=Math.max(+$('#gStep').value||1,.01),gi=0;while(g*view.s<8&&gi++<20)g*=5;ctx.fillStyle='#c9d0d8';const a=s2w([0,H]),b=s2w([W,0]);
   if((b[0]-a[0])/g*(b[1]-a[1])/g<40000)for(let x=Math.ceil(a[0]/g)*g;x<=b[0];x+=g)for(let y=Math.ceil(a[1]/g)*g;y<=b[1];y+=g){const q=w2s([x,y]);ctx.fillRect(q[0]-.5,q[1]-.5,1,1)}
   const o=w2s([0,0]);ctx.strokeStyle='#9aa5b1';ctx.setLineDash([]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(o[0]-10,o[1]);ctx.lineTo(o[0]+10,o[1]);ctx.moveTo(o[0],o[1]-10);ctx.lineTo(o[0],o[1]+10);ctx.stroke();
-  for(const e of dw.ents){const l=layerOf(e.l);if(l&&l.on===false)continue;drawEnt(e,sel.has(e.id)?'#ff7a00':colOf(e),sel.has(e.id)?2:1)}
+  for(const e of fillsFirst(dw.ents)){const l=layerOf(e.l);if(l&&l.on===false)continue;drawEnt(e,sel.has(e.id)?'#ff7a00':colOf(e),sel.has(e.id)?2:1)}
   if(sel.size===1){const e=dw.ents.find(e=>sel.has(e.id));if(e)for(const[,p]of grips(e)){const q=w2s(p);ctx.fillStyle='#1565c0';ctx.fillRect(q[0]-4,q[1]-4,8,8)}}
   if(det)drawDet();
+  if(sbk)drawSb();
   if(preview)for(const e of preview)drawEnt(e,'#ff7a00',1);
   if(boxSel){ctx.setLineDash([4,3]);ctx.strokeStyle='#3fa9ff';ctx.strokeRect(boxSel[0],boxSel[1],mScr[0]-boxSel[0],mScr[1]-boxSel[1])}
   if(snapPt){const q=w2s(snapPt[1]);ctx.setLineDash([]);ctx.strokeStyle='#ff5bf0';ctx.lineWidth=1.5;ctx.strokeRect(q[0]-6,q[1]-6,12,12);ctx.font='11px "IBM Plex Mono"';ctx.fillStyle='#ff5bf0';ctx.fillText(snapPt[0],q[0]+9,q[1]-8)}
@@ -581,14 +609,14 @@ async function save(){
  if(!dbh||!dw){try{localStorage.setItem('shopcad-local',JSON.stringify(dw))}catch{}return}
  if(saving){clearTimeout(saveT);saveT=setTimeout(save,400);return}
  saving=true;const tok=rid();lastTok=tok;
- try{await dbh.doc('drawings/'+dw.id).set({name:dw.name,layers:dw.layers,ents:dw.ents,tok,at:Date.now(),...(dw.part?{part:dw.part,dept:dw.dept||''}:{}),...(dw.under?{under:dw.under}:{})});unsaved=false;setStat('Saved · live','live')}
+ try{await dbh.doc('drawings/'+dw.id).set({name:dw.name,layers:dw.layers,ents:dw.ents,tok,at:Date.now(),...(dw.part?{part:dw.part,dept:dw.dept||''}:{}),...(dw.under?{under:dw.under}:{}),...(dw.meta?{meta:dw.meta}:{})});unsaved=false;setStat('Saved · live','live')}
  catch(err){setStat('Save failed','warn');toast('Could not save: '+(err?.message||err))}
  saving=false}
 function loadDoc(id,data){
  const keepView=dw&&dw.id===id;
  dw={id,name:data.name||id,layers:(data.layers||[]).map(l=>({...l})),ents:JSON.parse(JSON.stringify(data.ents||[]))};
  if(!dw.layers.length)dw.layers=[{name:'0',col:7,on:true,lt:'CONTINUOUS'}];
- dw.part=data.part||null;dw.dept=data.dept||null;dw.under=data.under?{...data.under}:null;
+ dw.part=data.part||null;dw.dept=data.dept||null;dw.under=data.under?{...data.under}:null;dw.meta=data.meta||null;
  dw._prev=snapshot();loadedTok=data.tok;renderUnderBox();
  if(!layerOf(cur))cur=dw.layers[0].name;
  for(const id2 of[...sel])if(!dw.ents.some(e=>e.id===id2))sel.delete(id2);
@@ -637,14 +665,14 @@ $('#layList').addEventListener('click',ev=>{const r=ev.target.closest('.lay');if
 $('#bAddLay').onclick=async()=>{if(!dw)return;const n=await ask('New layer','Layer name','');if(!n)return;if(layerOf(n))return toast('That layer exists');begin();dw.layers.push({name:n,col:7,on:true,lt:'CONTINUOUS'});cur=n;commit();renderLayers()};
 $('#bShowAll').onclick=()=>{if(!dw)return;begin();dw.layers.forEach(l=>l.on=true);commit();renderLayers()};
 const FIELDS={line:[['a','pt'],['b','pt']],circle:[['p','pt'],['r','n']],arc:[['p','pt'],['r','n'],['s','n'],['e','n']],poly:[['closed','b']],
- text:[['s','s'],['p','pt'],['h','n'],['rot','n']],dim:[['txt','s'],['a','pt'],['b','pt'],['base','pt'],['dir','dir'],['h','n']],bal:[['s','s'],['call','s'],['p','pt'],['to','pt'],['r','n']]};
-const LBL={a:'Start',b:'End',p:'Point',r:'Radius',s:'Text',e:'End °',h:'Height',rot:'Angle °',txt:'Text',base:'Dim line',dir:'Direction',to:'Leader to',closed:'Closed',call:'Callout'};
+ text:[['s','s'],['p','pt'],['h','n'],['rot','n']],dim:[['txt','s'],['a','pt'],['b','pt'],['base','pt'],['dir','dir'],['h','n']],bal:[['s','s'],['call','s'],['p','pt'],['to','pt'],['r','n']],fill:[['op','n']]};
+const LBL={a:'Start',b:'End',p:'Point',r:'Radius',s:'Text',e:'End °',h:'Height',rot:'Angle °',txt:'Text',base:'Dim line',dir:'Direction',to:'Leader to',closed:'Closed',call:'Callout',op:'Opacity'};
 function renderProps(){const box=$('#propBox');if(!dw||!sel.size){box.innerHTML='<p class="hint">Select something on the canvas to see and edit its properties. Drag a window left-to-right to select several.</p>';return}
  const es=dw.ents.filter(e=>sel.has(e.id));const lay=`<div class="f"><label>Layer</label><select id="pLay">${dw.layers.map(l=>`<option${es.every(e=>e.l===l.name)?' selected':''}>${esc(l.name)}</option>`).join('')}</select></div>`;
  const c0=es.length===1&&typeof es[0].col==='string'?es[0].col:'#ffffff';
  const colSel=`<div class="f"><label>Colour</label><div style="display:flex;gap:6px"><select id="pCol"><option value="">By layer</option>${PAL.map(c=>`<option value="${c}"${es.length===1&&es[0].col===c?' selected':''}>ACI ${c}</option>`).join('')}</select><input type="color" id="pHex" value="${esc(c0)}" title="Custom colour"></div></div>`+
   (es.every(e=>e.t==='bal')?`<div class="f"><label>Arrow colour</label><input type="color" id="pLc" value="${esc(es[0].lc||c0)}"></div><div class="f"><label>Arrowhead</label><input type="checkbox" id="pArr" ${es[0].arrow?'checked':''}></div>`:'');
- let h=`<p class="hint">${es.length} selected${es.length===1?' · '+{line:'Line',circle:'Circle',arc:'Arc',poly:'Polyline',text:'Text',dim:'Dimension',bal:'Balloon'}[es[0].t]:''}</p>`+lay+colSel;
+ let h=`<p class="hint">${es.length} selected${es.length===1?' · '+{line:'Line',circle:'Circle',arc:'Arc',poly:'Polyline',text:'Text',dim:'Dimension',bal:'Balloon',fill:'Filled area'}[es[0].t]:''}</p>`+lay+colSel;
  if(es.length===1){const e=es[0];for(const[k,t]of FIELDS[e.t]||[]){const v=e[k];
   if(t==='pt')h+=`<div class="f"><label>${LBL[k]}</label><div style="display:flex;gap:4px"><input type="number" step="any" data-k="${k}" data-i="0" value="${f2(v[0])}"><input type="number" step="any" data-k="${k}" data-i="1" value="${f2(v[1])}"></div></div>`;
   else if(t==='n')h+=`<div class="f"><label>${k==='s'?'Start °':LBL[k]}</label><input type="number" step="any" data-k="${k}" value="${v==null?'':+(+v).toFixed(3)}"></div>`;
@@ -851,6 +879,7 @@ function toDXF(){const o=[];const P=(c,v)=>o.push(String(c),String(v));const N=x
   case'circle':head('CIRCLE',e);P(10,N(e.p[0]));P(20,N(e.p[1]));P(30,0);P(40,N(e.r));break;
   case'arc':head('ARC',e);P(10,N(e.p[0]));P(20,N(e.p[1]));P(30,0);P(40,N(e.r));P(50,N(e.s));P(51,N(e.e));break;
   case'poly':head('POLYLINE',e);P(66,1);P(10,0);P(20,0);P(30,0);P(70,e.closed?1:0);for(const p of e.pts){P(0,'VERTEX');P(8,e.l);P(10,N(p[0]));P(20,N(p[1]));P(30,0)}P(0,'SEQEND');P(8,e.l);break;
+  case'fill':for(const r of e.rings||[]){head('POLYLINE',e);P(66,1);P(10,0);P(20,0);P(30,0);P(70,1);for(const p of r){P(0,'VERTEX');P(8,e.l);P(10,N(p[0]));P(20,N(p[1]));P(30,0)}P(0,'SEQEND');P(8,e.l)}break;
   case'text':TX(e,e.s,e.p,e.h,e.ha,e.va,e.rot);break;
   case'dim':{const g=dimGeo(e),h=e.h||2.5;LN(e,e.a,g.q1);LN(e,e.b,g.q2);LN(e,g.q1,g.q2);const L=dist(g.q1,g.q2)||1,u=[(g.q2[0]-g.q1[0])/L,(g.q2[1]-g.q1[1])/L];SOL(e,g.q1,[-u[0],-u[1]],h*.8);SOL(e,g.q2,u,h*.8);
    const m=[(g.q1[0]+g.q2[0])/2,(g.q1[1]+g.q2[1])/2],nn=[-Math.sin(g.ang*D2R),Math.cos(g.ang*D2R)];TX(e,dimText(e),[m[0]+nn[0]*h*.35,m[1]+nn[1]*h*.35],h,1,0,g.ang);break}
@@ -868,7 +897,7 @@ Entity schema (JSON): common {id, t, l:layer, col?:ACI colour override}.
  line {a:[x,y], b:[x,y]} · circle {p:[x,y], r} · arc {p, r, s:startDeg, e:endDeg, counter-clockwise} · poly {pts:[[x,y]...], closed:bool}
  text {p, h:height, s:string, ha:0 left|1 center|2 right, va:0 baseline|1 bottom|2 middle|3 top, rot:deg}
  dim (linear) {a:[x,y], b:[x,y], base:[x,y] point on the dimension line, dir:'h'|'v'|'al', txt:'' for measured or text with <> for the measured value, h:2.5}
- bal (inspection balloon) {p:[x,y] balloon centre, to:[x,y] arrow tip on the callout, s:'12' label, r:3.2, col:'#2fbf4f' balloon colour (hex), lc:'#2fbf4f' arrow colour, arrow:true, call:'callout text it points to'}
+ bal (inspection balloon) {p:[x,y] balloon centre, to:[x,y] arrow tip on the callout, s:'12' label, r:3.2, col:'#2fbf4f' balloon colour (hex), lc:'#2fbf4f' arrow colour, arrow:true, call:'callout text it points to'} · fill (shaded area) {rings:[[[x,y]...],...] even-odd, col:'#3cb44b', op:0.55}
 Shop conventions: balloon numbers are the customer's ballooned-print numbers and must be kept so internal callouts trace back; laser cut geometry goes on CUT_OUTER (outer profile) and CUT_INNER (holes/slots) at true 1:1 size; operation drawings may show the part at 2:1 in a sheet frame (read the title block / notes for the view scale before measuring). Departments are exactly: Blank & Hole Cut, Press, CNC / Fabrication / Drill Press / Assembly / Welding, Coatings.
 Work method: call get_drawing first, make the smallest change that does what was asked, keep existing ids, do not delete anything you were not asked to delete. If the request is ambiguous or needs a value that is not on the drawing, ask instead of guessing. Finish with one or two plain sentences saying what you changed.`;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1254,58 +1283,443 @@ async function drawingPNG(data,wpx){const save={ctx,view,W,H,dw,dpr,sel,preview,
  const tmp={id:'_',name:'',layers:data.layers,ents:data.ents,under:data.under,part:data.part};dw=tmp;let b=[1e9,1e9,-1e9,-1e9];for(const e of dw.ents){const q=bbox(e);b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]}
  if(!dw.ents.length)b=[0,0,420,297];const w=b[2]-b[0]||1,h=b[3]-b[1]||1,hp=Math.round(wpx*h/w);c.width=wpx;c.height=hp;
  ctx=c.getContext('2d');W=wpx;H=hp;dpr=1;sel=new Set();preview=null;snapPt=null;boxSel=null;const s=(wpx-20)/w;view={s,ox:10-b[0]*s,oy:hp-10+b[1]*s};printMode=true;
- try{ctx.fillStyle='#fff';ctx.fillRect(0,0,wpx,hp);drawUnder();for(const e of dw.ents){const l=layerOf(e.l);if(l&&l.on===false)continue;drawEnt(e,colOf(e),1.4)}}
+ try{ctx.fillStyle='#fff';ctx.fillRect(0,0,wpx,hp);drawUnder();for(const e of fillsFirst(dw.ents)){const l=layerOf(e.l);if(l&&l.on===false)continue;drawEnt(e,colOf(e),1.4)}}
  finally{printMode=false;({ctx,view,W,H,dw,dpr,sel,preview,snapPt,boxSel}=save)}
  return await new Promise(r=>c.toBlob(r,'image/png')).then(async bl=>({blob:bl,w:wpx,h:hp}))}
 
-/* PIS export into the shop template (.docx). The template is the blank sample Part Inspection Standard
-   (Doc No. PIS-10066-F): its headings, tables and wording are kept; only the data cells are filled. */
+/* Part Inspection Standard (.docx). The master is PIS_template.docx (blank: headings, tables and wording only).
+   A customer can have its own layout (their data block) uploaded in QualityCore; it is kept in shopcad/pistpl and is
+   used for that customer's parts. Boxes are found by their labels, not their position, so a customer's own data
+   block fills too: every table cell whose label matches (Job Number:, Customer:, PO#: ...) gets the value in the
+   cell after it. */
 let JSZipLib=null;
-async function exportPIS(){const p=pisDocs[curPis],part=parts[p.part],D=DEPTS[p.dept];await flushPis();
+const PIS_KEY=c=>'c-'+String(c||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
+async function pisTemplate(customer){let tpl=null;
+ if(customer&&window.SHOPCAD_TPL){try{tpl=await window.SHOPCAD_TPL.get(PIS_KEY(customer))}catch(e){tpl=null}}
+ if(tpl&&tpl.b64){const bin=atob(tpl.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return{buf:u.buffer,name:tpl.filename||'customer layout',customer:tpl.customer}}
+ return{buf:await (await fetch(new URL('PIS_template.docx',document.baseURI))).arrayBuffer(),name:'master'}}
+async function buildPIS(d){
  if(!JSZipLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');JSZipLib=window.JSZip}
- const zip=await JSZipLib.loadAsync(await (await fetch('PIS_template.docx')).arrayBuffer());
+ const T0=d.template||await pisTemplate(d.customer),zip=await JSZipLib.loadAsync(T0.buf);
  const doc=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
  const NS='http://schemas.openxmlformats.org/wordprocessingml/2006/main',XS='http://www.w3.org/XML/1998/namespace';
- const body=doc.getElementsByTagNameNS(NS,'body')[0],kids=[...body.children],T=kids.filter(k=>k.localName==='tbl'),Ps=kids.filter(k=>k.localName==='p');
- const ts=el=>[...el.getElementsByTagNameNS(NS,'t')],txtOf=el=>ts(el).map(t=>t.textContent).join('');
- const mk=n=>doc.createElementNS(NS,'w:'+n);
- // write v into el: into its first w:t, or make a run (copying the first run's formatting) when the cell is empty
+ const body=doc.getElementsByTagNameNS(NS,'body')[0];
+ const ts=el=>[...el.getElementsByTagNameNS(NS,'t')],txtOf=el=>ts(el).map(t=>t.textContent).join(''),mk=n=>doc.createElementNS(NS,'w:'+n);
+ const tables=[...body.getElementsByTagNameNS(NS,'tbl')],paras=[...body.getElementsByTagNameNS(NS,'p')];
+ const rowsOf=tb=>[...tb.children].filter(c=>c.localName==='tr'),cells=tr=>[...tr.children].filter(c=>c.localName==='tc');
+ const norm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9#]+/g,' ').trim();
+ // write v into el: into its first w:t, or make a run (copying the first run's formatting) when it has no text yet
  const setT=(el,v)=>{let t=ts(el);if(!t.length){const pp=el.localName==='p'?el:el.getElementsByTagNameNS(NS,'p')[0];if(!pp)return;let r=pp.getElementsByTagNameNS(NS,'r')[0];if(!r){r=mk('r');pp.appendChild(r)}const nt=mk('t');r.appendChild(nt);t=[nt]}
   t[0].textContent=v;t[0].setAttributeNS(XS,'xml:space','preserve');t.slice(1).forEach(x=>x.textContent='')};
- const rowsOf=tb=>[...tb.children].filter(c=>c.localName==='tr'),cells=tr=>[...tr.children].filter(c=>c.localName==='tc');
- const para=st=>Ps.find(q=>txtOf(q).startsWith(st)),runT=q=>[...q.children].filter(c=>c.localName==='r').map(r=>r.getElementsByTagNameNS(NS,'t')[0]).filter(Boolean);
- // fill a table's body rows (row 1 is the template row); keeps at least the template's own number of rows
- const fill=(tb,data,minRows)=>{const rs=rowsOf(tb),tm=[rs[1].cloneNode(true),(rs[2]||rs[1]).cloneNode(true)];rs.slice(1).forEach(r=>tb.removeChild(r));
-  const n=Math.max(data.length,minRows||0);for(let i=0;i<n;i++){const vals=data[i]||[String(i+1)];const tr=tm[i%2].cloneNode(true);tb.appendChild(tr);cells(tr).forEach((tc,j)=>{if(j<vals.length)setT(tc,vals[j]??'')})}};
- const pn=part.pn,rev=part.rev||'',form='PIS-10066-F';
- // header: work centre for this PIS (the sample's department box)
- const t1p=[...cells(rowsOf(T[1])[0])[0].getElementsByTagNameNS(NS,'p')],wc=t1p.find(x=>txtOf(x).startsWith('(Click'))||t1p[1];
- if(wc){setT(wc,`Op ${D.op} - ${D.dept}${p.machine?'  ('+p.machine+')':''}`);const rp=wc.getElementsByTagNameNS(NS,'rPr');[...rp].forEach(x=>{[...x.children].filter(c=>c.localName==='i').forEach(c=>x.removeChild(c));if(!x.getElementsByTagNameNS(NS,'b').length&&x.parentNode.localName==='r')x.insertBefore(mk('b'),x.firstChild)})}
- // 1. job header: what the part record knows; router fields (job, order, PO, due date, qty) stay blank for the router
- const hv=[['',part.customer||''],['',''],['',pn],[pn,rev],[part.desc||'','']];rowsOf(T[2]).forEach((tr,i)=>{if(hv[i]){const c=cells(tr);if(hv[i][0])setT(c[1],hv[i][0]);if(hv[i][1])setT(c[3],hv[i][1])}});
- const ks=DK.filter(k=>part.depts?.[k]);const route=ks.map(k=>`Op ${DEPTS[k].op}: ${DEPTS[k].name}`).join(' -> ')+(ks.length?' -> SHIP.':'');
- let q=para('Routing Sequence Summary');if(q&&route){const r=runT(q);if(r[2])r[2].textContent='): '+route;r.forEach(t=>t.setAttributeNS(XS,'xml:space','preserve'))}
- // 2. ballooned drawing: this work centre's print when it has been drawn, else the ballooned master
+ const para=re=>paras.find(q=>re.test(txtOf(q).trim())),table=re=>tables.find(tb=>re.test(txtOf(rowsOf(tb)[0]||tb)));
+ const after=(q,re,v)=>{if(!q||v==null||v==='')return;const t=ts(q);const k=t.findIndex(x=>re.test(x.textContent));if(k<0){setT(q,txtOf(q)+' '+v);return}
+  t[k].textContent=t[k].textContent.replace(/\s*$/,' ')+v;t[k].setAttributeNS(XS,'xml:space','preserve')};
+ // fill a table's body rows: row 0 is the heading, rows 1-2 give the (alternating) row look; keeps the template's row count
+ const fill=(tb,data,minRows,spare)=>{const rs=rowsOf(tb);if(rs.length<2)return;const tm=[rs[1].cloneNode(true),(rs[2]||rs[1]).cloneNode(true)];rs.slice(1).forEach(r=>tb.removeChild(r));
+  const n=Math.max(data.length,minRows||0);for(let i=0;i<n;i++){const vals=data[i]||(spare?spare(i):[]);const tr=tm[i%2].cloneNode(true);tb.appendChild(tr);cells(tr).forEach((tc,j)=>setT(tc,j<vals.length?(vals[j]??''):''))}};
+ // labelled boxes anywhere in the document (data block, quality check heading block)
+ const lab={};for(const[k,v]of Object.entries(d.fields||{}))lab[norm(k)]=v;
+ for(const tb of tables)for(const tr of rowsOf(tb)){const cs=cells(tr);cs.forEach((tc,j)=>{const k=norm(txtOf(tc));if(k&&lab[k]!=null&&lab[k]!==''&&cs[j+1]&&!txtOf(cs[j+1]).trim()&&!lab[norm(txtOf(cs[j+1]))])setT(cs[j+1],String(lab[k]))})}
+ after(para(/^Doc No\.?:/i),/^Doc No/i,d.doc_no);
+ const wc=para(/^\(Click/i);if(wc&&d.work_center){setT(wc,d.work_center);[...wc.getElementsByTagNameNS(NS,'rPr')].forEach(x=>{[...x.children].filter(c=>c.localName==='i').forEach(c=>x.removeChild(c));if(!x.getElementsByTagNameNS(NS,'b').length&&x.parentNode.localName==='r')x.insertBefore(mk('b'),x.firstChild)})}
+ after(para(/^Active Router Linked/i),/Active Router Linked/i,d.router);
+ const rq=para(/^Routing Sequence Summary/i);if(rq&&d.routing)setT(rq,'Routing Sequence Summary: '+d.routing);
+ const kq=para(/^Process \/ Dept Code Key/i);if(kq&&d.key)setT(kq,'Process / Dept Code Key (Per Drawing & Layout Sheet):   '+d.key);
+ const cq=para(/^4\.\s*QUALITY CHECK/i);if(cq&&d.check_title)setT(cq,'4. '+d.check_title.replace(/^4\.\s*/,''));
+ // 2. the ballooned drawing in the drawing box
+ const dt=table(/INSERT BALLOONED|BALLOONED 2D DRAWING/i);
+ if(dt){const cell=cells(rowsOf(dt)[0])[0],cps=[...cell.children].filter(c=>c.localName==='p');
+  if(d.img){const keep=cps[cps.length-1];cps.slice(0,-1).forEach(x=>cell.removeChild(x));
+   const kt=ts(keep);kt.filter(t=>/INSERT BALLOONED|Pull from Drawing/i.test(t.textContent)).forEach(t=>t.textContent='');[...keep.getElementsByTagNameNS(NS,'br')].forEach(x=>{if(!kt.some(t=>t.textContent&&x.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_PRECEDING))x.parentNode.removeChild(x)});
+   if(d.drawing_note){const nt=kt.find(t=>/Note:/i.test(t.textContent))||kt[kt.length-1];if(nt){nt.textContent=d.drawing_note;nt.setAttributeNS(XS,'xml:space','preserve')}}const ip=keep.cloneNode(false);cell.insertBefore(ip,keep);
+   const blob=d.img.blob||await (await fetch(d.img.url)).blob(),cx=6400800,cy=Math.round(cx*d.img.h/d.img.w);
+   const frag=new DOMParser().parseFromString(`<w:r xmlns:w="${NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="901" name="Ballooned drawing"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="balloondwg.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdShopDwg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,'application/xml');
+   ip.appendChild(doc.importNode(frag.documentElement,true));zip.file('word/media/shopcad_dwg.png',blob);
+   let rels=await zip.file('word/_rels/document.xml.rels').async('string');if(!rels.includes('rIdShopDwg'))rels=rels.replace('</Relationships>','<Relationship Id="rIdShopDwg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/shopcad_dwg.png"/></Relationships>');zip.file('word/_rels/document.xml.rels',rels);
+   let ct=await zip.file('[Content_Types].xml').async('string');if(!/Extension="png"/i.test(ct))ct=ct.replace('<Default ','<Default Extension="png" ContentType="image/png"/><Default ');zip.file('[Content_Types].xml',ct)}
+  else if(cps[0])setT(cps[0],d.no_drawing||'[ No ballooned drawing yet: balloon the print in Shop CAD ]')}
+ // 3. dimensional log: columns found by their heading, so a re-ordered layout still fills
+ const lt=table(/^\s*Dim\.?\s*#/i);
+ if(lt){const hd=cells(rowsOf(lt)[0]).map(c=>norm(txtOf(c))),col=re=>hd.findIndex(h=>re.test(h)),C={dim:col(/^DIM/),usl:col(/USL/),lsl:col(/LSL/),op:col(/OP|DEPT/),act:col(/ACTUAL/),pf:col(/PASS|FAIL/),ver:col(/VERIFIED/),chr:col(/CHARACTERISTIC/),g:col(/GAUGE/),fq:col(/FREQ/)};
+  fill(lt,(d.rows||[]).map(r=>{const v=new Array(hd.length).fill('');const put=(k,x)=>{if(C[k]>=0)v[C[k]]=x??''};put('dim',r.dim);put('usl',r.usl);put('lsl',r.lsl);put('op',r.op);put('act',r.actual);put('pf',r.pass);put('ver',r.verified);put('chr',r.char);put('g',r.gauge);put('fq',r.freq);return v}),rowsOf(lt).length-1)}
+ // 4. quality check requirements
+ const kt=table(/^\s*Item\s*#/i);if(kt)fill(kt,(d.checklist||[]).map((c,i)=>[String(i+1),c,'[   ]','[   ]']),rowsOf(kt).length-1,i=>[String(i+1),'','[   ]','[   ]']);
+ const ft=table(/FINAL (PALLET )?RELEASE INSTRUCTION/i);if(ft)setT(cells(rowsOf(ft)[0])[0],'FINAL RELEASE INSTRUCTION: '+(d.final_instruction||'').replace(/^FINAL (PALLET )?RELEASE INSTRUCTION:\s*/i,''));
+ const st=table(/FINAL LOT DISPOSITION/i);if(st&&rowsOf(st)[1]){const c=cells(rowsOf(st)[1]),X=v=>d.disposition===v?'X':'   ';
+  if(c[0])setT(c[0],`[ ${X('Accept')} ] ACCEPT      [ ${X('Reject')} ] REJECT`);if(c[1]&&d.inspector)setT(c[1],d.inspector);if(c[2]&&d.date)setT(c[2],d.date)}
+ zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
+ return{blob:await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),template:T0.name}}
+window.SHOPCAD_PIS=buildPIS;
+async function exportPIS(){const p=pisDocs[curPis],part=parts[p.part],D=DEPTS[p.dept];await flushPis();
+ const pn=part.pn,rev=part.rev||'',ks=DK.filter(k=>part.depts?.[k]),route=ks.map(k=>`Op ${DEPTS[k].op}: ${DEPTS[k].name}`).join(' -> ')+(ks.length?' -> SHIP.':'');
+ // the ballooned drawing: this work centre's print when it has been drawn, else the ballooned master
  const pick=[part.depts?.[p.dept]?.dwg,part.masterDwg].map(id=>drawings[id]?.data).find(dd=>dd&&dd.ents&&dd.ents.length);let img=null;
  if(pick){if(pick.under&&underSrc&&parts[pick.part]?.master?.asset)await getUnder(parts[pick.part].master.asset,pick.under.page||1);img=await drawingPNG(pick,2000)}
- const cell=cells(rowsOf(T[3])[0])[0],cps=[...cell.children].filter(c=>c.localName==='p');
- if(img){cps.slice(0,-1).forEach(x=>cell.removeChild(x));const keep=cps[cps.length-1];const kr=runT(keep);if(kr.length>2)kr.slice(0,2).forEach(t=>t.textContent='');const ip=keep.cloneNode(false);cell.insertBefore(ip,keep);
-  const cx=6400800,cy=Math.round(cx*img.h/img.w);const frag=new DOMParser().parseFromString(`<w:r xmlns:w="${NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="901" name="Ballooned drawing"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="balloondwg.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdShopDwg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,'application/xml');
-  ip.appendChild(doc.importNode(frag.documentElement,true));zip.file('word/media/shopcad_dwg.png',img.blob);
-  let rels=await zip.file('word/_rels/document.xml.rels').async('string');if(!rels.includes('rIdShopDwg'))rels=rels.replace('</Relationships>','<Relationship Id="rIdShopDwg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/shopcad_dwg.png"/></Relationships>');zip.file('word/_rels/document.xml.rels',rels);
-  let ct=await zip.file('[Content_Types].xml').async('string');if(!/Extension="png"/i.test(ct))ct=ct.replace('<Default ','<Default Extension="png" ContentType="image/png"/><Default ');zip.file('[Content_Types].xml',ct)}
- else{const r=runT(cps[0]);if(r[1])r[1].textContent='Drawing not ballooned yet - open the Ballooned Master in Shop CAD'}
- // 3. dimensional log: same columns as the sample; Op/Dept carries this work centre's code
- q=para('Process / Dept Code Key');if(q)setT(q,'Process / Dept Code Key (Per Drawing & Layout Sheet):   '+DK.map(k=>`${DEPTS[k].code} = ${DEPTS[k].dept}`).join('     |     '));
- const rows=(p.rows||[]);fill(T[4],rows.map(r=>[String(r.b),r.usl||'',r.lsl||'',D.code,'','','']),rowsOf(T[4]).length-1);
- // 4. quality check section: the sample's checklist table, filled with this operation's checklist
- q=para('4. QUALITY CHECK');if(q)setT(q,`4. QUALITY CHECK SECTION \u2014 OP ${D.op} ${D.name} INSPECTION SHEET`);
- const t5=rowsOf(T[5]);setT(cells(t5[0])[3],`${pn} REV ${rev}`);setT(cells(t5[1])[3],`${form} / ${pn}-OP${D.op}`);
- setT(cells(rowsOf(T[6])[0])[1],'Inspection Verification Requirement');fill(T[6],(p.checklist||[]).map((c,i)=>[String(i+1),c,'[   ]','[   ]']),rowsOf(T[6]).length-1);
- zip.file('word/document.xml',new XMLSerializer().serializeToString(doc));
- const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});const fn=`${pn} Part Inspection Standard OP${D.op} ${D.file}.docx`;
- if(dl){try{await dl.save({filename:fn,data:blob});toast('PIS exported');return}catch(e){if(e?.code==='declined'||e?.code==='cancelled')return;toast('Download failed: '+(e?.message||e));return}}toast('Downloads are not available in this view')}
+ const r=await buildPIS({customer:part.customer,doc_no:`PIS-${pn}-OP${D.op}`,work_center:`Op ${D.op} - ${D.dept}${p.machine?'  ('+p.machine+')':''}`,
+  fields:{'Customer':part.customer||'','Part Number':pn,'Drawing Number':pn,'Rev':rev,'Description':part.desc||'','Part Number (Per Router)':`${pn} REV ${rev}`,'Document Control':`PIS-${pn}-OP${D.op}`},
+  routing:route,img,key:DK.map(k=>`${DEPTS[k].code} = ${DEPTS[k].dept}`).join('     |     '),check_title:`QUALITY CHECK SECTION \u2014 OP ${D.op} ${D.name} INSPECTION VERIFICATION`,
+  rows:(p.rows||[]).map(x=>({dim:String(x.b),usl:x.usl||'',lsl:x.lsl||'',op:D.code,char:x.char||'',gauge:x.gauge||'',freq:x.freq||''})),checklist:p.checklist||[]});
+ const fn=`${pn} Part Inspection Standard OP${D.op} ${D.file}.docx`;
+ if(dl){try{await dl.save({filename:fn,data:r.blob});toast(r.template==='master'?'PIS exported':'PIS exported in the customer\'s layout');return}catch(e){if(e?.code==='declined'||e?.code==='cancelled')return;toast('Download failed: '+(e?.message||e));return}}toast('Downloads are not available in this view')}
 $('#pisExport').onclick=async()=>{$('#pisExport').disabled=true;try{await exportPIS()}catch(e){toast('Export failed: '+(e?.message||e))}$('#pisExport').disabled=false};
+
+/* ---------- stamping blank + flat check template ----------
+   Stamping blank: reads the part geometry on the open print (outer profile, holes, slots, cut-outs), works out in true
+   size the edge-to-edge, edge-to-feature, feature-to-feature and size characteristics, and takes each tolerance from the
+   print's own callouts where one matches (dimensions, Ø callouts, balloons with limits, the general tolerance block),
+   else from the defaults in the panel. It then draws a STAMPING BLANK print: the blank in an A3 frame, every
+   characteristic dimensioned and ballooned with nominal, min and max, plus a characteristics table. The same data is
+   kept with the drawing (meta.blank), so the blank print can be opened later and turned into a check template.
+   Check template: a 1:1 sheet to lay the part on. Min and max lines around the profile and every hole, slot and
+   cut-out; green between them (good); a 1/8" (3.175 mm) red band outside the max line and inside the min line (reject).
+   Print it with Print 1:1. */
+const IN8=3.175;
+const SB_SKIP=/^(BORDER|TITLE|TITLEBLOCK|DIM|DIMS|DIMENSIONS?|BALLOON|BALLOONS|NOTES?|TABLE|FLAG|DEFPOINTS|CENTER|CENTRE|CL|HIDDEN|TEXT|TMPL_.*)$/i;
+const SB_GEO=new Set(['line','arc','circle','poly']);
+const SB_DEF={lin:0.25,loc:0.20,size:0.10,ang:0.5};
+let sbk=null,sbHover=-1;
+const sbFmt=(n,unit)=>unit==='°'?(+n).toFixed(1)+'°':(+n).toFixed(2);
+function sbTolTxt(c){const u=c.unit==='°'?'°':'',d=c.unit==='°'?1:2,p=(+c.tp).toFixed(d),m=(+c.tm).toFixed(d);return p===m?`±${p}${u}`:`+${p}${u}/-${m}${u}`}
+const sbMin=c=>c.nom-c.tm,sbMax=c=>c.nom+c.tp;
+
+/* geometry: entities -> closed loops (circles, closed polylines, and loose lines/arcs chained end to end) */
+function sbLoops(ents){const segs=[],loops=[];
+ for(const e of ents){
+  if(e.t==='line'){if(dist(e.a,e.b)>1e-6)segs.push({k:'L',a:e.a,b:e.b,id:e.id})}
+  else if(e.t==='arc'){const P=d=>[e.p[0]+e.r*Math.cos(d*D2R),e.p[1]+e.r*Math.sin(d*D2R)];segs.push({k:'A',p:e.p,r:e.r,s:e.s,e:e.e,a:P(e.s),b:P(e.e),id:e.id})}
+  else if(e.t==='circle')loops.push({circle:{p:e.p,r:e.r},ids:[e.id]});
+  else if(e.t==='poly'&&e.pts.length>1){const n=e.pts.length,shut=!e.closed&&n>2&&dist(e.pts[0],e.pts[n-1])<0.02,P=shut?e.pts.slice(0,-1):e.pts,ss=[];
+   for(let i=0;i<P.length-(e.closed||shut?0:1);i++){const a=P[i],b=P[(i+1)%P.length];if(dist(a,b)>1e-6)ss.push({k:'L',a,b,id:e.id})}
+   if((e.closed||shut)&&ss.length>2)loops.push({segs:ss,ids:[e.id]});else segs.push(...ss)}}
+ const used=segs.map(()=>false),tol=0.05,rev=s=>({...s,a:s.b,b:s.a,rev:!s.rev});let open=0;
+ for(let i=0;i<segs.length;i++){if(used[i])continue;used[i]=true;const ch=[segs[i]];let grow=true;
+  while(grow&&!(ch.length>1&&dist(ch[0].a,ch[ch.length-1].b)<=tol)){grow=false;const end=ch[ch.length-1].b;
+   for(let j=0;j<segs.length;j++){if(used[j])continue;const s=segs[j];if(dist(s.a,end)<=tol){ch.push(s);used[j]=true;grow=true;break}if(dist(s.b,end)<=tol){ch.push(rev(s));used[j]=true;grow=true;break}}}
+  if(ch.length>1&&dist(ch[0].a,ch[ch.length-1].b)<=tol)loops.push({segs:ch,ids:[...new Set(ch.map(s=>s.id))]});else open+=ch.length}
+ return{loops,open}}
+function sbArcPts(s){let a0=s.s,a1=s.e;while(a1<=a0)a1+=360;const sw=a1-a0,n=Math.max(2,Math.ceil(sw/(s.r>25?2:5)));const o=[];
+ for(let i=0;i<=n;i++){const d=(a0+sw*i/n)*D2R;o.push([s.p[0]+s.r*Math.cos(d),s.p[1]+s.r*Math.sin(d)])}return s.rev?o.reverse():o}
+const sbCirc=(c,r)=>{const n=Math.max(48,Math.min(240,Math.round(r*6)));const o=[];for(let i=0;i<n;i++){const d=i/n*2*Math.PI;o.push([c[0]+r*Math.cos(d),c[1]+r*Math.sin(d)])}return o};
+/* points of a loop, and for each edge (pts[i] -> pts[i+1]) the index of the segment it came from */
+function sbPts(L){if(L.circle)return{pts:sbCirc(L.circle.p,L.circle.r),tag:null};const pts=[],tag=[];
+ L.segs.forEach((s,k)=>{const q=s.k==='L'?[s.a,s.b]:sbArcPts(s);for(const p of q){if(!pts.length||dist(pts[pts.length-1],p)>1e-6){if(pts.length)tag[pts.length-1]=k;pts.push(p)}}});
+ if(pts.length>2&&dist(pts[0],pts[pts.length-1])<0.06)pts.pop();tag[pts.length-1]=L.segs.length-1;return{pts,tag}}
+const sbArea=P=>{let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[1]-q[0]*p[1]}return a/2};
+function sbInPoly(p,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+/* offset a counter-clockwise outline; d is one distance or one per edge; + grows the enclosed area */
+function sbOffset(P,d){const n=P.length,D=i=>typeof d==='number'?d:d[(i+n)%n],N=[];
+ for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n],L=dist(a,b)||1;N.push([(b[1]-a[1])/L,-(b[0]-a[0])/L])}
+ const o=[];for(let i=0;i<n;i++){const j=(i-1+n)%n,n1=N[j],n2=N[i],d1=D(j),d2=D(i),p=P[i];
+  const t1=[-n1[1],n1[0]],t2=[-n2[1],n2[0]],q1=[p[0]+n1[0]*d1,p[1]+n1[1]*d1],q2=[p[0]+n2[0]*d2,p[1]+n2[1]*d2],cr=t1[0]*t2[1]-t1[1]*t2[0];
+  if(Math.abs(cr)<0.02){o.push([p[0]+(n1[0]*d1+n2[0]*d2)/2,p[1]+(n1[1]*d1+n2[1]*d2)/2]);continue}
+  const s=((q2[0]-q1[0])*t2[1]-(q2[1]-q1[1])*t2[0])/cr;let x=[q1[0]+t1[0]*s,q1[1]+t1[1]*s];
+  const m=Math.max(Math.abs(d1),Math.abs(d2))*3,dd=dist(x,p);if(m>0&&dd>m)x=[p[0]+(x[0]-p[0])*m/dd,p[1]+(x[1]-p[1])*m/dd];o.push(x)}
+ return o}
+/* how far a feature's outline can shrink before it turns inside out (distance from its centre to the nearest edge) */
+function sbInR(P,c){let m=1e9;for(let i=0;i<P.length;i++)m=Math.min(m,segD(c,P[i],P[(i+1)%P.length]));return m}
+
+/* the part on the print, in true size with datum A = left edge (X 0) and datum B = bottom edge (Y 0) */
+function sbScaleGuess(ents){const r=[];
+ for(const e of ents){if(e.t!=='dim'||!e.txt||layerOf(e.l)?.on===false)continue;const n=sbNum(e.txt),L=dimGeo(e).len;if(n>0&&L>0)r.push(L/n)}
+ const STD=[10,5,4,3,2.5,2,1.5,1,0.75,0.5,0.4,1/3,0.25,0.2,0.1],snap=m=>{const b=STD.reduce((b,x)=>Math.abs(x/m-1)<Math.abs(b/m-1)?x:b,1);return Math.abs(b/m-1)<0.03?b:+m.toFixed(4)};
+ if(r.length){r.sort((a,b)=>a-b);const m=r[Math.floor(r.length/2)],ok=r.filter(x=>Math.abs(x/m-1)<0.03).length;if(ok>=Math.max(1,r.length/2))return{s:snap(m),how:`from ${ok} of ${r.length} dimensions`}}
+ for(const e of ents)if(e.t==='text'){const m=String(e.s).match(/\b(?:VIEW|SCALE)\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)/i);if(m&&+m[2])return{s:snap(+m[1]/+m[2]),how:`from "${String(e.s).trim()}"`}}
+ return{s:1,how:'no scale found on the print, 1:1 assumed'}}
+function sbNum(s){const m=String(s).replace(/,/g,'.').replace(/^\s*\(?\s*\d+\s*[xX]\s*/,'').match(/(\d*\.?\d+)/);return m?+m[1]:NaN}
+function sbPickEnts(){const vis=e=>layerOf(e.l)?.on!==false&&SB_GEO.has(e.t);
+ const s=dw.ents.filter(e=>sel.has(e.id)&&vis(e));if(s.length)return{ents:s,how:`${s.length} selected entities`};
+ const cut=dw.ents.filter(e=>vis(e)&&/^(CUT_OUTER|CUT_INNER)$/i.test(e.l));if(cut.length)return{ents:cut,how:'layers CUT_OUTER and CUT_INNER'};
+ const pe=dw.ents.filter(e=>vis(e)&&/^(PART_EDGE|PART|PROFILE|OUTLINE|GEOMETRY|OBJECT|VISIBLE)$/i.test(e.l));if(pe.length)return{ents:pe,how:'layer '+pe[0].l};
+ const all=dw.ents.filter(e=>vis(e)&&!SB_SKIP.test(e.l));return{ents:all,how:'all visible geometry outside title, border, dimension and note layers'}}
+function sbFeature(L){
+ if(L.circle)return{k:'hole',c:L.circle.p,d:2*L.circle.r};
+ const arcs=L.segs.filter(s=>s.k==='A'),lines=L.segs.filter(s=>s.k==='L');
+ if(!lines.length&&arcs.length&&arcs.every(a=>dist(a.p,arcs[0].p)<0.02&&Math.abs(a.r-arcs[0].r)<0.02))return{k:'hole',c:arcs[0].p,d:2*arcs[0].r};
+ const sw=a=>{let d=a.e-a.s;while(d<=0)d+=360;return d};
+ if(arcs.length===2&&lines.length===2&&Math.abs(arcs[0].r-arcs[1].r)<0.02&&Math.abs(sw(arcs[0])-180)<2&&Math.abs(sw(arcs[1])-180)<2){
+  const c=[(arcs[0].p[0]+arcs[1].p[0])/2,(arcs[0].p[1]+arcs[1].p[1])/2];let a=Math.atan2(arcs[1].p[1]-arcs[0].p[1],arcs[1].p[0]-arcs[0].p[0])/D2R;a=((a%180)+180)%180;if(a>90)a-=180;
+  return{k:'slot',c,w:2*arcs[0].r,len:dist(arcs[0].p,arcs[1].p)+2*arcs[0].r,ang:a}}
+ const P=sbPts(L).pts;
+ if(!arcs.length&&P.length===4){const e=[0,1,2,3].map(i=>[P[(i+1)%4][0]-P[i][0],P[(i+1)%4][1]-P[i][1]]),dot=(u,v)=>u[0]*v[0]+u[1]*v[1];
+  if(e.every((u,i)=>Math.abs(dot(u,e[(i+1)%4]))<1e-3*Math.hypot(...u)*Math.hypot(...e[(i+1)%4]))){let a=((Math.atan2(e[0][1],e[0][0])/D2R)%180+180)%180,w=Math.hypot(...e[0]),h=Math.hypot(...e[1]);
+   if(a>45&&a<135){[w,h]=[h,w];a-=90}else if(a>=135)a-=180;return{k:'rect',c:[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2],w,h,ang:a}}}
+ const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);return{k:'cut',c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}}
+function sbRead(S){const pick=sbPickEnts(),{loops,open}=sbLoops(pick.ents);if(!loops.length)return{err:`No closed outline found in ${pick.how}${open?` (${open} loose lines or arcs do not close)`:''}. Draw or select the part's outer profile and its holes, then try again.`};
+ const ar=loops.map(L=>Math.abs(sbArea(sbPts(L).pts)));let oi=0;ar.forEach((a,i)=>{if(a>ar[oi])oi=i});
+ const outerD=loops[oi],OP=sbPts(outerD).pts,xs=OP.map(p=>p[0]),ys=OP.map(p=>p[1]),o=[Math.min(...xs),Math.min(...ys)];
+ const T=p=>[(p[0]-o[0])/S,(p[1]-o[1])/S],TL=L=>L.circle?{circle:{p:T(L.circle.p),r:L.circle.r/S},ids:L.ids}:{ids:L.ids,segs:L.segs.map(s=>s.k==='L'?{k:'L',a:T(s.a),b:T(s.b)}:{k:'A',p:T(s.p),r:s.r/S,s:s.s,e:s.e,rev:s.rev,a:T(s.a),b:T(s.b)})};
+ const outer=TL(outerD),P=sbPts(outer).pts,W=(Math.max(...xs)-o[0])/S,H=(Math.max(...ys)-o[1])/S;
+ const feats=[];let skipped=0;loops.forEach((L,i)=>{if(i===oi)return;const t=TL(L),q=sbPts(t).pts;const c=q.reduce((a,p)=>[a[0]+p[0]/q.length,a[1]+p[1]/q.length],[0,0]);
+  if(!sbInPoly(c,P)){skipped++;return}const f=sbFeature(t);f.loop=t;f.ids=L.ids;feats.push(f)});
+ feats.sort((a,b)=>Math.abs(a.c[1]-b.c[1])>0.05?a.c[1]-b.c[1]:a.c[0]-b.c[0]);const cnt={};
+ for(const f of feats){const p={hole:'H',slot:'S',rect:'R',cut:'C'}[f.k];cnt[p]=(cnt[p]||0)+1;f.n=p+cnt[p]}
+ return{S,o,W,H,outer,feats,how:pick.how,open,skipped,ids:[...new Set(loops.flatMap(L=>L.ids))]}}
+
+/* callouts on the print, with their limits (own tolerance, balloon limits, or the general tolerance block) */
+function sbCallouts(S){const out=[],notes=[],vis=e=>layerOf(e.l)?.on!==false;
+ const gt=genTol(dw.ents.filter(e=>e.t==='text'&&vis(e)).map(e=>String(e.s).replace(/\+\/-/g,'±')).join('\n'));
+ const add=(s,k,x)=>{s=String(s||'').replace(/\+\/-/g,'±').replace(/\s*\((?:NOTE|SEE|PER|REF\.?)\b[^)]*\)\s*$/i,'').replace(/(\+\s*\d*\.?\d+)\s*\/\s*(-)/,'$1 $2').trim();if(!s)return;k=k||classify(s);if(!k)return;const it={s,k,...x};if(['note','spec','thread','gdt'].includes(k)){notes.push(it);return}out.push(it)};
+ for(const e of dw.ents){if(!vis(e))continue;
+  if(e.t==='dim')add(e.txt?String(e.txt).replace('<>',f2(dimGeo(e).len/S)):f2(dimGeo(e).len/S),null);
+  else if(e.t==='bal'&&e.call)add(e.call,classify(String(e.call))||'dim',e.usl!=null&&e.usl!==''?{usl:e.usl,lsl:e.lsl,bal:e.s}:{bal:e.s});
+  else if(e.t==='text'&&String(e.s).length<=60)add(e.s,null)}
+ for(const it of out){if(it.usl==null||it.usl===''){delete it.usl;delete it.lsl;applyTol(it,gt)}it.nom=sbNum(it.s);
+  it.kind=it.k==='angle'?'ang':/(^|[\sX])R\s*\.?\d/i.test(it.s)||/^R/i.test(it.s)?'rad':it.k==='hole'||/[ØøR⌀∅]/.test(it.s)?'dia':'lin'}
+ return{list:out.filter(it=>it.nom>0),notes,gt}}
+/* nearest callout of the same kind; one with its own tolerance beats one on the general tolerance, which beats none */
+function sbMatch(c,C){const tol=c.kind==='ang'?0.6:Math.max(0.06,c.nom*0.002),rank=it=>it.usl==null||it.usl===''?2:it.tolSrc==='general'?1:0;let best=null,bk=null;
+ for(const it of C.list){if(it.kind!==c.kind)continue;const d=Math.abs(it.nom-c.nom);if(d>tol)continue;const k=[rank(it),d];if(!bk||k[0]<bk[0]||k[0]===bk[0]&&k[1]<bk[1]){bk=k;best=it}}return best}
+
+/* characteristics: edge to edge, edge to feature, feature to feature, sizes */
+function sbChars(G,C,def){const ch=[],P=sbPts(G.outer).pts,{W,H}=G;
+ const A0=P.reduce((b,p)=>p[0]<b[0]-1e-6||Math.abs(p[0]-b[0])<1e-6&&p[1]<b[1]?p:b),B0=P.reduce((b,p)=>p[1]<b[1]-1e-6||Math.abs(p[1]-b[1])<1e-6&&p[0]<b[0]?p:b);
+ const R=P.reduce((b,p)=>p[0]>b[0]+1e-6?p:b),T=P.reduce((b,p)=>p[1]>b[1]+1e-6?p:b);G.A0=A0;G.B0=B0;
+ const push=o=>{ch.push(o);return o};
+ push({grp:'edge',kind:'lin',short:'Overall X',label:'Overall length X (edge to edge)',nom:W,geo:{t:'h',a:A0,b:R,row:'below',far:true}});
+ push({grp:'edge',kind:'lin',short:'Overall Y',label:'Overall width Y (edge to edge)',nom:H,geo:{t:'v',a:B0,b:T,row:'left',far:true}});
+ const ex=new Map(),ey=new Map(),segs=G.outer.segs||[];let ri=0,ai=0;
+ for(const s of segs){if(s.k==='A'){ri++;push({grp:'size',kind:'rad',short:`Edge R${ri}`,label:`Profile radius R${ri}`,nom:s.r,geo:{t:'rad',p:s.p,r:s.r,s:s.s,e:s.e}});continue}
+  const L=dist(s.a,s.b);if(L<0.5)continue;
+  if(Math.abs(s.a[0]-s.b[0])<0.01){const x=+s.a[0].toFixed(3);if(x>0.01&&x<W-0.01&&!ex.has(x))ex.set(x,[x,(s.a[1]+s.b[1])/2])}
+  else if(Math.abs(s.a[1]-s.b[1])<0.01){const y=+s.a[1].toFixed(3);if(y>0.01&&y<H-0.01&&!ey.has(y))ey.set(y,[(s.a[0]+s.b[0])/2,y])}
+  else{ai++;let a=((Math.atan2(s.b[1]-s.a[1],s.b[0]-s.a[0])/D2R)%180+180)%180;if(a>90)a=180-a;
+   push({grp:'angle',kind:'ang',unit:'°',short:`Edge ∠${ai}`,label:`Angled edge ${ai} to datum B`,nom:a,geo:{t:'ang',a:s.a,b:s.b}});
+   push({grp:'edge',kind:'lin',short:`Edge ∠${ai} length`,label:`Angled edge ${ai} length`,nom:L,geo:{t:'al',a:s.a,b:s.b}})}}
+ let k=0;for(const[x,p]of[...ex].sort((a,b)=>a[0]-b[0]))push({grp:'edge',kind:'lin',short:`Edge X${++k}`,label:`Profile edge ${k} at X from datum A (edge to edge)`,nom:x,geo:{t:'h',a:A0,b:p,row:'below'}});
+ k=0;for(const[y,p]of[...ey].sort((a,b)=>a[0]-b[0]))push({grp:'edge',kind:'lin',short:`Edge Y${++k}`,label:`Profile edge ${k} at Y from datum B (edge to edge)`,nom:y,geo:{t:'v',a:B0,b:p,row:'left'}});
+ for(const f of G.feats){const nm=f.n;
+  if(f.k==='hole')push({grp:'size',kind:'dia',feat:nm,short:`${nm} Ø`,label:`Hole ${nm} diameter`,nom:f.d,geo:{t:'lab',f:nm}});
+  else if(f.k==='slot'){push({grp:'size',kind:'lin',feat:nm,short:`${nm} width`,label:`Slot ${nm} width`,nom:f.w,geo:{t:'lab',f:nm}});push({grp:'size',kind:'lin',feat:nm,short:`${nm} length`,label:`Slot ${nm} length`,nom:f.len,geo:{t:'lab',f:nm}})}
+  else{const w=f.k==='rect'?'width':'width (extent)',h=f.k==='rect'?'height':'height (extent)',t=f.k==='rect'?'Cut-out':'Shaped cut-out';
+   push({grp:'size',kind:'lin',feat:nm,short:`${nm} ${f.k==='rect'?'W':'W ext.'}`,label:`${t} ${nm} ${w}`,nom:f.w,geo:{t:'lab',f:nm}});push({grp:'size',kind:'lin',feat:nm,short:`${nm} ${f.k==='rect'?'H':'H ext.'}`,label:`${t} ${nm} ${h}`,nom:f.h,geo:{t:'lab',f:nm}})}
+  if((f.k==='slot'||f.k==='rect')&&Math.abs(f.ang)>0.05&&Math.abs(Math.abs(f.ang)-90)>0.05)push({grp:'angle',kind:'ang',unit:'°',feat:nm,short:`${nm} angle`,label:`${nm} angle to datum B`,nom:((f.ang%180)+180)%180,geo:{t:'lab',f:nm}});
+  push({grp:'loc',kind:'lin',feat:nm,short:`${nm} X from A`,label:`${nm} centre X from datum A (edge to feature)`,nom:f.c[0],geo:{t:'h',a:A0,b:f.c,row:'below'}});
+  push({grp:'loc',kind:'lin',feat:nm,short:`${nm} Y from B`,label:`${nm} centre Y from datum B (edge to feature)`,nom:f.c[1],geo:{t:'v',a:B0,b:f.c,row:'left'}})}
+ /* feature to feature: pitch along each row (same Y) and each column (same X) of two or more features */
+ const rows=[],cols=[];for(const f of G.feats){const r=rows.find(r=>Math.abs(r[0].c[1]-f.c[1])<0.05);r?r.push(f):rows.push([f]);const c=cols.find(c=>Math.abs(c[0].c[0]-f.c[0])<0.05);c?c.push(f):cols.push([f])}
+ rows.filter(r=>r.length>1).forEach((r,ri)=>{r.sort((a,b)=>a.c[0]-b.c[0]);for(let i=1;i<r.length;i++)push({grp:'pitch',kind:'lin',short:`${r[i-1].n}–${r[i].n} pitch`,label:`${r[i-1].n} to ${r[i].n} pitch X (feature to feature)`,nom:r[i].c[0]-r[i-1].c[0],geo:{t:'h',a:r[i-1].c,b:r[i].c,row:'above',lvl:ri}})});
+ cols.filter(c=>c.length>1).forEach((c,ci)=>{c.sort((a,b)=>a.c[1]-b.c[1]);for(let i=1;i<c.length;i++)push({grp:'pitch',kind:'lin',short:`${c[i-1].n}–${c[i].n} pitch`,label:`${c[i-1].n} to ${c[i].n} pitch Y (feature to feature)`,nom:c[i].c[1]-c[i-1].c[1],geo:{t:'v',a:c[i-1].c,b:c[i].c,row:'right',lvl:ci}})});
+ ch.forEach((c,i)=>{c.n=i+1;c.on=true;sbTol(c,C,def)});return ch}
+function sbTol(c,C,def){const d=c.grp==='edge'?def.lin:c.grp==='loc'||c.grp==='pitch'?def.loc:c.grp==='angle'?def.ang:def.size;
+ const m=C&&sbMatch(c,C);c.src='default';c.tp=c.tm=d;
+ if(m){if(m.usl!=null&&m.usl!==''&&m.lsl!=null&&m.lsl!==''){const tp=+m.usl-m.nom,tm=m.nom-+m.lsl;if(tp>=0&&tm>=0&&tp+tm>0){c.tp=+tp.toFixed(4);c.tm=+tm.toFixed(4);c.src=`print "${m.s}"${m.tolSrc==='general'?' + general tol.':''}${m.bal?` (#${m.bal})`:''}`;return}}
+  c.src=`print "${m.s}" · default tol.`}}
+
+/* panel */
+function sbOpen(){if(!dw){toast('Open a print first');return}
+ const meta=dw.meta;if(meta&&(meta.kind==='blank'||meta.kind==='template')&&meta.G){sbk={G:meta.G,chars:meta.chars,def:{...SB_DEF,...(meta.def||{})},pos:meta.pos!==false,src:meta.src||dw.id,srcName:meta.srcName||dw.name,fromBlank:true,S:1,how:'the data kept with this '+(meta.kind==='blank'?'blank print':'template'),C:null,notes:meta.notes||[]};sbShow();return}
+ const g=sbScaleGuess(dw.ents);sbk={S:g.s,scaleHow:g.how,def:{...SB_DEF},pos:true,src:dw.id,srcName:dw.name};sbRun();sbShow()}
+function sbRun(){const G=sbRead(sbk.S);if(G.err){sbk.G=null;sbk.chars=[];sbk.err=G.err;return}sbk.err=null;sbk.G=G;sbk.C=sbCallouts(sbk.S);
+ const gt=sbk.C.gt,gl=gt[1]??gt[0]??gt[2];if(!sbk.defTyped&&(gl!=null||gt.angle!=null)){const d={...SB_DEF};if(gl!=null)d.lin=d.loc=d.size=+gl;if(gt.angle!=null)d.ang=+gt.angle;
+  d._src='print general tol. ('+Object.entries(gt).map(([a,v])=>a==='angle'?`angles ±${v}°`:`${a==='0'?'X':'X.'+'X'.repeat(+a)} ±${v}`).join(', ')+')';sbk.def=d}sbk.notes=sbk.C.notes.map(n=>n.s).filter((s,i,a)=>a.indexOf(s)===i).slice(0,8);sbk.chars=sbChars(G,sbk.C,sbk.def)}
+function sbShow(){$('#sbDlg').hidden=false;SCP.open('sb');renderSb();draw()}
+function renderSb(){if(!sbk)return;const G=sbk.G,ch=sbk.chars||[];
+ $('#sbScale').value=+(+sbk.S).toFixed(4);$('#sbScaleRow').hidden=!!sbk.fromBlank;$('#sbRe').hidden=!!sbk.fromBlank;$('#sbMake').hidden=!!sbk.fromBlank;
+ ['lin','loc','size','ang'].forEach(k=>$('#sbD_'+k).value=sbk.def[k]);$('#sbPos').checked=sbk.pos;
+ if(sbk.err){$('#sbInfo').textContent=sbk.err;$('#sbList').innerHTML='';return}
+ const fk={hole:0,slot:0,rect:0,cut:0};G.feats.forEach(f=>fk[f.k]++);const fs=Object.entries(fk).filter(x=>x[1]).map(([k,n])=>n+' '+{hole:'hole',slot:'slot',rect:'cut-out',cut:'shaped cut-out'}[k]+(n>1?'s':'')).join(', ')||'no holes';
+ const fromPrint=ch.filter(c=>c.src.startsWith('print')&&!/default tol/.test(c.src)).length;
+ $('#sbInfo').innerHTML=`Read from ${esc(sbk.how||G.how)}${sbk.fromBlank?'':` at print scale ${esc(f2(sbk.S))}:1 (${esc(sbk.scaleHow||'typed')})`}. Blank ${f2(G.W)} × ${f2(G.H)} mm with ${esc(fs)}. ${ch.length} characteristics: ${fromPrint} take their tolerance from a callout on the print, the rest use ${sbk.def._src?esc(sbk.def._src):'the defaults below'}. Datum A is the left edge, datum B the bottom edge.`+(G.skipped?` ${G.skipped} closed shape(s) outside the profile were left out.`:'')+(G.open?` ${G.open} loose line(s) or arc(s) did not close and were left out.`:'')+(sbk.fromBlank?'':' Wrong outline? Select the profile and its holes on the canvas and press Re-read selection.');
+ const g={edge:'Edge to edge',loc:'Edge to feature',pitch:'Feature to feature',size:'Feature size',angle:'Angles'};
+ $('#sbList').innerHTML=`<table class="sbt"><thead><tr><th></th><th>#</th><th>Characteristic</th><th>Nominal</th><th>+ tol</th><th>− tol</th><th>Min</th><th>Max</th></tr></thead><tbody>`+
+  ch.map((c,i)=>`${i===0||ch[i-1].grp!==c.grp?`<tr class="gh"><td colspan="8">${g[c.grp]}</td></tr>`:''}<tr data-i="${i}" class="${c.on?'':'off'}"><td><input type="checkbox" data-f="on" ${c.on?'checked':''} aria-label="Include ${esc(c.label)}"></td><td>${c.n}</td><td>${esc(c.label)}<div class="hint">${esc(c.src==='default'?(sbk.def._src||'default tolerance'):c.src.replace('default tol.',sbk.def._src?'general tol.':'default tol.'))}</div></td><td>${c.kind==='dia'?'Ø':c.kind==='rad'?'R':''}${sbFmt(c.nom,c.unit)}</td>
+   <td><input type="number" step="any" min="0" data-f="tp" value="${+c.tp}"></td><td><input type="number" step="any" min="0" data-f="tm" value="${+c.tm}"></td><td class="mn">${sbFmt(sbMin(c),c.unit)}</td><td class="mx">${sbFmt(sbMax(c),c.unit)}</td></tr>`).join('')+'</tbody></table>'}
+$('#bBlank').onclick=sbOpen;
+const sbClose=()=>{sbk=null;sbHover=-1;$('#sbDlg').hidden=true;draw()};$('#sbX').onclick=sbClose;
+$('#sbScale').onchange=ev=>{const v=+ev.target.value;if(!(v>0))return toast('Type the print scale, e.g. 2 for a 2:1 view');sbk.S=v;sbk.scaleHow='typed';sbRun();renderSb();draw()};
+$('#sbRe').onclick=()=>{sbRun();renderSb();draw();if(!sel.size)toast('Nothing selected: read the whole print again')};
+for(const k of['lin','loc','size','ang'])$('#sbD_'+k).onchange=ev=>{const v=+ev.target.value;if(!(v>=0))return;sbk.defTyped=true;sbk.def[k]=v;delete sbk.def._src;
+ for(const c of sbk.chars||[]){const ck=c.grp==='edge'?'lin':c.grp==='loc'||c.grp==='pitch'?'loc':c.grp==='angle'?'ang':'size';if(ck===k&&c.src!=='typed'&&(c.src==='default'||/default tol/.test(c.src))){c.tp=c.tm=v}}renderSb()};
+$('#sbPos').onchange=ev=>{sbk.pos=ev.target.checked};
+$('#sbList').oninput=ev=>{const tr=ev.target.closest('tr[data-i]');if(!tr)return;const c=sbk.chars[+tr.dataset.i],f=ev.target.dataset.f;
+ if(f==='on'){c.on=ev.target.checked;tr.classList.toggle('off',!c.on);return}const v=+ev.target.value;if(!(v>=0))return;c[f]=v;c.src='typed';
+ tr.querySelector('.mn').textContent=sbFmt(sbMin(c),c.unit);tr.querySelector('.mx').textContent=sbFmt(sbMax(c),c.unit)};
+$('#sbList').onmouseover=ev=>{const tr=ev.target.closest('tr[data-i]'),i=tr?+tr.dataset.i:-1;if(i!==sbHover){sbHover=i;draw()}};
+$('#sbList').onmouseleave=()=>{sbHover=-1;draw()};
+/* highlight the hovered characteristic on the print */
+function drawSb(){if(!sbk?.G||sbk.fromBlank||dw?.id!==sbk.src)return;const G=sbk.G,S=sbk.S,D=p=>w2s([p[0]*S+G.o[0],p[1]*S+G.o[1]]);
+ ctx.save();ctx.setLineDash([]);ctx.lineWidth=2;ctx.strokeStyle='#2fbf4f66';
+ const P=sbPts(G.outer).pts.map(D);ctx.beginPath();P.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.stroke();
+ for(const f of G.feats){const q=sbPts(f.loop).pts.map(D);ctx.beginPath();q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.stroke()}
+ const c=sbk.chars?.[sbHover];if(c){ctx.strokeStyle=ctx.fillStyle='#ff7a00';ctx.lineWidth=2.5;const g=c.geo,dot=p=>{const q=D(p);ctx.beginPath();ctx.arc(q[0],q[1],5,0,Math.PI*2);ctx.fill()};
+  if(g.t==='lab'||c.feat){const f=G.feats.find(f=>f.n===(c.feat||g.f));if(f){const q=sbPts(f.loop).pts.map(D);ctx.beginPath();q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.stroke()}}
+  if(g.a&&g.b){const a=D(g.a),b=D(g.b);dot(g.a);dot(g.b);ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
+  if(g.t==='rad'){const q=D(g.p);ctx.beginPath();ctx.arc(q[0],q[1],g.r*S*view.s,0,Math.PI*2);ctx.stroke()}}
+ ctx.restore()}
+
+/* data kept with the new drawings */
+function sbData(){const chars=sbk.chars.filter(c=>c.on).map(c=>({...c}));const G={...sbk.G};delete G.ids;
+ return{G,chars,def:sbk.def,pos:sbk.pos,src:sbk.src,srcName:sbk.srcName,notes:sbk.notes||[],scale:sbk.S,made:new Date().toISOString()}}
+async function sbSave(name,doc){const id=uniqueId(name);doc.name=name;doc.tok=rid();doc.at=Date.now();
+ if(dbh)await dbh.doc('drawings/'+id).set(JSON.parse(JSON.stringify(doc)));drawings[id]={name,data:doc};sel.clear();loadDoc(id,doc);renderDwgSel();if(!dbh)save();requestAnimationFrame(zoomExt);return id}
+const SB_LAYERS=(xs)=>[['0',7],['BORDER',7],['TITLE',7],['TABLE',7],['NOTES',7],...xs].map(([n,c,lt,on])=>({name:n,col:c,on:on!==false,lt:lt||'CONTINUOUS'}));
+const sbBase=n=>String(n||'drawing').replace(/\s*·\s*(STAMPING BLANK|CHECK TEMPLATE.*)$/i,'');
+
+/* ---------- the stamping blank print ---------- */
+$('#sbMake').onclick=async()=>{if(!sbk?.G)return;const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
+ try{const doc=sbBlankDoc(data);await sbSave(`${sbBase(sbk.srcName)} · STAMPING BLANK`,doc);sbClose();toast('Stamping blank print made: Stamping blank again turns it into a check template');log(`Stamping blank: ${data.chars.length} characteristics`)}
+ catch(e){console.error(e);toast('Could not make the blank print: '+(e.message||e))}};
+function sbBlankDoc(data){const G=data.G,ch=data.chars,E=[],part=dw.part?parts[dw.part]:null;
+ const T=(s,p,h,l,ha,va,rot)=>E.push({id:rid(),t:'text',l:l||'NOTES',p,h,s:String(s),ha:ha||0,va:va||0,rot:rot||0}),Lx=(a,b,l)=>E.push({id:rid(),t:'line',l:l||'TITLE',a,b}),PL=(pts,l,closed)=>E.push({id:rid(),t:'poly',l,closed:closed!==false,pts});
+ /* sheet: A3 420 x 297, table on the right above the title block, notes bottom left, the view in the rest */
+ PL([[0,0],[420,0],[420,297],[0,297]],'BORDER');PL([[10,10],[410,10],[410,287],[10,287]],'BORDER');PL([[250,10],[410,10],[410,64],[250,64]],'TITLE');
+ for(const y of[20,30,42,54])Lx([250,y],[410,y]);Lx([350,10],[350,42]);
+ T('STAMPING BLANK - DEVELOPED FROM THE CUSTOMER PRINT',[253,57.5],2.4,'TITLE');T(part?`PART ${part.pn}   REV ${part.rev}`:sbBase(data.srcName).slice(0,44),[253,46],3.2,'TITLE');
+ T('INT REV IR-A',[353,34],2.5,'TITLE');T(part?.desc?String(part.desc).slice(0,48):'BLANK DEVELOPMENT',[253,34],2.4,'TITLE');T(new Date().toLocaleDateString(),[353,23.5],2.2,'TITLE');
+ T('CUSTOMER: '+(part?.customer||''),[253,23.5],2.2,'TITLE');T('mm   A3',[353,13.5],2.2,'TITLE');
+ /* characteristics table */
+ const rh=Math.max(2.6,Math.min(4.4,(281-70)/(ch.length+1))),th=rh*0.48,cx=[250,258,322,342,362,386,410],top=287;
+ PL([[250,top-rh*(ch.length+1)],[410,top-rh*(ch.length+1)],[410,top],[250,top]],'TABLE');
+ for(const x of cx.slice(1,-1))Lx([x,top-rh*(ch.length+1)],[x,top],'TABLE');
+ ['#','CHARACTERISTIC','NOMINAL','TOL','MIN','MAX'].forEach((s,i)=>T(s,[cx[i]+1,top-rh*.72],th,'TABLE'));
+ ch.forEach((c,i)=>{const y=top-rh*(i+1);Lx([250,y],[410,y],'TABLE');const yy=y-rh*.72,pre=c.kind==='dia'?'Ø':c.kind==='rad'?'R':'';
+  [String(c.n),c.short,pre+sbFmt(c.nom,c.unit),sbTolTxt(c),sbFmt(sbMin(c),c.unit),sbFmt(sbMax(c),c.unit)].forEach((s,k)=>T(s,[cx[k]+1,yy],th,'TABLE'))});
+ /* notes */
+ const nt=['NOTES:','1. STAMPING BLANK DEVELOPED AT TRUE SIZE FROM '+sbBase(data.srcName).toUpperCase().slice(0,60)+'. DIMENSIONS IN mm.',
+  '2. DATUM A = LEFT EDGE OF THE BLANK, DATUM B = BOTTOM EDGE. BALLOON NUMBERS MATCH THE TABLE.',
+  data.def._src?`3. TOLERANCES FROM THE CUSTOMER PRINT CALLOUTS, OTHERWISE THE ${data.def._src.toUpperCase()}.`:`3. TOLERANCES FROM THE CUSTOMER PRINT WHERE IT GIVES ONE; OTHERWISE EDGE ±${data.def.lin}, LOCATION ±${data.def.loc}, SIZE ±${data.def.size}, ANGLE ±${data.def.ang}°.`,
+  '4. BLANK = FLAT PROFILE AS DRAWN. FORMED PARTS NEED BEND ALLOWANCE ADDED BEFORE THIS BLANK IS RELEASED.',
+  ...(data.notes||[]).slice(0,5).map((s,i)=>`${i+5}. FROM PRINT: ${String(s).toUpperCase().slice(0,90)}`)];
+ nt.forEach((s,i)=>T(s,[16,14+(nt.length-1-i)*4.2],i?2.1:2.6));const notesTop=14+nt.length*4.2;
+ /* rows of dimensions around the view */
+ const xKey=c=>f2(c.nom)+'|'+sbTolTxt(c)+(c.geo.far?'|F':''),rowsOf=r=>{const m=new Map();for(const c of ch.filter(c=>c.geo.row===r)){const k=xKey(c);if(!m.has(k))m.set(k,[]);m.get(k).push(c)}return[...m.values()]};
+ const below=rowsOf('below').sort((a,b)=>(a[0].geo.far?1:0)-(b[0].geo.far?1:0)||a[0].nom-b[0].nom),left=rowsOf('left').sort((a,b)=>(a[0].geo.far?1:0)-(b[0].geo.far?1:0)||a[0].nom-b[0].nom);
+ const aboveL=Math.max(0,...ch.filter(c=>c.geo.row==='above').map(c=>c.geo.lvl+1)),rightL=Math.max(0,...ch.filter(c=>c.geo.row==='right').map(c=>c.geo.lvl+1));
+ let gap=7;const VX0=18,VX1=242,VY0=notesTop+6,VY1=281;
+ const room=g=>[VX1-VX0-(left.length+rightL)*g-16-14,VY1-VY0-(below.length+aboveL)*g-16-16];
+ let [rw,rh2]=room(gap);if(rw<40||rh2<30){gap=5;[rw,rh2]=room(gap)}
+ const fit=Math.min(rw/Math.max(G.W,1),rh2/Math.max(G.H,1)),STD=[10,5,4,3,2.5,2,1.5,1,0.75,0.5,0.4,1/3,0.25,0.2,0.1,0.05,0.02];const S=STD.find(x=>x<=fit)||fit;
+ const x0=VX0+left.length*gap+10+Math.max(0,(rw-G.W*S)/2),y0=VY0+below.length*gap+10+Math.max(0,(rh2-G.H*S)/2),P=p=>[x0+p[0]*S,y0+p[1]*S];
+ T(`VIEW ${S>=1?+S.toFixed(3)+':1':'1:'+ +(1/S).toFixed(3)}`,[x0,Math.min(VY1,y0+G.H*S+aboveL*gap+8)],2.6,'NOTES');
+ /* the blank */
+ PL(sbPts(G.outer).pts.map(P),'CUT_OUTER');
+ for(const f of G.feats){if(f.k==='hole')E.push({id:rid(),t:'circle',l:'CUT_INNER',p:P(f.c),r:f.d/2*S});else PL(sbPts(f.loop).pts.map(P),'CUT_INNER');
+  const c=P(f.c),r=(f.k==='hole'?f.d/2:Math.max(f.w,f.h||0)/2)*S+1.5;Lx([c[0]-r,c[1]],[c[0]+r,c[1]],'CENTER');Lx([c[0],c[1]-r],[c[0],c[1]+r],'CENTER')}
+ /* datums */
+ const datum=(s,p)=>{PL([[p[0]-2.2,p[1]-2.2],[p[0]+2.2,p[1]-2.2],[p[0]+2.2,p[1]+2.2],[p[0]-2.2,p[1]+2.2]],'DIM');T(s,p,2.6,'DIM',1,2)};
+ datum('A',[x0-5,y0+G.H*S/2]);datum('B',[x0+G.W*S/2,y0-5]);
+ const bal=(c,p,to)=>E.push({id:rid(),t:'bal',l:'BALLOON',s:String(c.n),k:c.kind==='dia'?'hole':c.kind==='ang'?'angle':'dim',col:c.kind==='dia'?'#12a39a':'#2fbf4f',lc:c.kind==='dia'?'#12a39a':'#2fbf4f',arrow:true,r:2.3,p,to,
+  call:`${c.short}: ${c.kind==='dia'?'Ø':c.kind==='rad'?'R':''}${sbFmt(c.nom,c.unit)} ${sbTolTxt(c)}`,usl:sbFmt(sbMax(c),c.unit).replace('°',''),lsl:sbFmt(sbMin(c),c.unit).replace('°','')});
+ const dimTxt=c=>`${sbFmt(c.nom,c.unit)} ${sbTolTxt(c)}`,tw=s=>String(s).length*2.2*0.62;
+ below.forEach((grp,k)=>{const c=grp[0],y=y0-10-k*gap,a=P(c.geo.a),b=P(c.geo.b),s=dimTxt(c);E.push({id:rid(),t:'dim',l:'DIM',a,b,base:[a[0],y],dir:'h',txt:s,h:2.2});
+  const mx=(a[0]+b[0])/2;grp.forEach((c,j)=>bal(c,[mx-tw(s)/2-3-j*5,y+1.6],[mx-tw(s)/2-0.6,y+1.2]))});
+ left.forEach((grp,k)=>{const c=grp[0],x=x0-10-k*gap,a=P(c.geo.a),b=P(c.geo.b),s=dimTxt(c);E.push({id:rid(),t:'dim',l:'DIM',a,b,base:[x,a[1]],dir:'v',txt:s,h:2.2});
+  const my=(a[1]+b[1])/2;grp.forEach((c,j)=>bal(c,[x-1.6,my-tw(s)/2-3-j*5],[x-1.2,my-tw(s)/2-0.6]))});
+ for(const c of ch.filter(c=>c.geo.row==='above'||c.geo.row==='right')){const a=P(c.geo.a),b=P(c.geo.b),s=dimTxt(c);
+  if(c.geo.row==='above'){const y=y0+G.H*S+10+c.geo.lvl*gap;E.push({id:rid(),t:'dim',l:'DIM',a,b,base:[a[0],y],dir:'h',txt:s,h:2.2});const mx=(a[0]+b[0])/2;bal(c,[mx,y+7],[mx,y+3.3])}
+  else{const x=x0+G.W*S+10+c.geo.lvl*gap;E.push({id:rid(),t:'dim',l:'DIM',a,b,base:[x,a[1]],dir:'v',txt:s,h:2.2});const my=(a[1]+b[1])/2;bal(c,[x+7,my],[x+3.3,my])}}
+ /* feature sizes, angled edges and radii: callout text on a leader */
+ const byF={};for(const c of ch.filter(c=>c.geo.t==='lab'))(byF[c.feat]=byF[c.feat]||[]).push(c);
+ Object.entries(byF).forEach(([n,cs],i)=>{const f=G.feats.find(f=>f.n===n);if(!f)return;const up=i%2===0,r=(f.k==='hole'?f.d/2:Math.max(f.w,f.h||0)/2)*S,c=P(f.c),d=up?1:-1,e0=[c[0]+r*0.7071,c[1]+d*r*0.7071],e1=[e0[0]+5,e0[1]+d*5],e2=[e1[0]+3,e1[1]];
+  Lx(e0,e1,'DIM');Lx(e1,e2,'DIM');const pre={hole:'',slot:'SLOT ',rect:'',cut:'EXT. '}[f.k];
+  const s=n+'  '+pre+cs.filter(c=>c.grp==='size').map(c=>`${c.kind==='dia'?'Ø':''}${sbFmt(c.nom)} ${sbTolTxt(c)}`).join(' × ')+cs.filter(c=>c.grp==='angle').map(c=>`  ${sbFmt(c.nom,'°')} ${sbTolTxt(c)}`).join('');
+  T(s,[e2[0]+0.8,e2[1]],2.2,'DIM',0,2);cs.forEach((c,j)=>bal(c,[e2[0]+tw(s)+4.5+j*5,e2[1]],[e2[0]+tw(s)+1.6,e2[1]]))});
+ for(const c of ch.filter(c=>c.geo.t==='rad'||c.geo.t==='ang'||c.geo.t==='al')){const g=c.geo;let m,dir;
+  if(g.t==='rad'){let a0=g.s,a1=g.e;while(a1<=a0)a1+=360;const am=(a0+a1)/2*D2R;m=P([g.p[0]+g.r*Math.cos(am),g.p[1]+g.r*Math.sin(am)]);dir=[Math.cos(am),Math.sin(am)]}
+  else{m=P([(g.a[0]+g.b[0])/2,(g.a[1]+g.b[1])/2]);const L=dist(g.a,g.b)||1;dir=[(g.b[1]-g.a[1])/L,-(g.b[0]-g.a[0])/L];if(g.t==='al')m=[m[0]+(g.b[0]-g.a[0])/L*4,m[1]+(g.b[1]-g.a[1])/L*4]}
+  const e1=[m[0]+dir[0]*6,m[1]+dir[1]*6],right=dir[0]>=0,e2=[e1[0]+(right?3:-3),e1[1]];Lx(m,e1,'DIM');Lx(e1,e2,'DIM');
+  const s=`${c.kind==='rad'?'R':''}${sbFmt(c.nom,c.unit)} ${sbTolTxt(c)}`+(g.t==='al'?' EDGE':'');T(s,[e2[0]+(right?0.8:-0.8),e2[1]],2.2,'DIM',right?0:2,2);
+  bal(c,[e2[0]+(right?tw(s)+4.5:-tw(s)-4.5),e2[1]],[e2[0]+(right?tw(s)+1.6:-tw(s)-1.6),e2[1]])}
+ const layers=SB_LAYERS([['CUT_OUTER',1],['CUT_INNER',5],['CENTER',8,'CENTER'],['DIM',4],['BALLOON',3]]);
+ return{layers,ents:E,...(dw.part?{part:dw.part,dept:''}:{}),meta:{kind:'blank',...data,viewScale:S}}}
+
+/* ---------- the 1:1 check template ---------- */
+$('#sbTmpl').onclick=async()=>{if(!sbk?.G)return;const data=sbData();if(!data.chars.length)return toast('Tick at least one characteristic');
+ try{const doc=sbTemplateDoc(data);await sbSave(`${sbBase(sbk.srcName)} · CHECK TEMPLATE 1:1`,doc);sbClose();toast('Check template made at 1:1: print it with Print 1:1 at 100% (actual size)');log('Check template made')}
+ catch(e){console.error(e);toast('Could not make the template: '+(e.message||e))}};
+function sbTemplateDoc(data){const G=data.G,ch=data.chars,E=[],GOOD='#3cb44b',BAD='#e53935',part=dw.part?parts[dw.part]:null;
+ const fill=(l,col,rings)=>E.push({id:rid(),t:'fill',l,col,op:0.55,rings}),PL=(pts,l,closed)=>E.push({id:rid(),t:'poly',l,closed:closed!==false,pts}),
+  T=(s,p,h,l,ha,va)=>E.push({id:rid(),t:'text',l:l||'NOTES',p,h,s:String(s),ha:ha||0,va:va||0,rot:0}),Lx=(a,b,l)=>E.push({id:rid(),t:'line',l:l||'NOTES',a,b});
+ const pm=c=>[c.tp,c.tm],find=(f)=>ch.find(f),half=c=>c?[c.tp/2,c.tm/2]:null;
+ /* outline: every edge moves out by half its + tolerance (max line) and in by half its - tolerance (min line), so a part
+    centred on the template is good when each edge falls in the green */
+ const oX=find(c=>c.short==='Overall X'),oY=find(c=>c.short==='Overall Y'),fb=[data.def.lin/2,data.def.lin/2];
+ const ePos=(k,v)=>find(c=>c.grp==='edge'&&c.geo.t===k&&Math.abs(c.nom-v)<0.01);
+ const{pts:OP0,tag}=sbPts(G.outer);let OP=OP0,tg=tag;if(sbArea(OP)<0){OP=OP.slice().reverse();tg=OP.map((_,i)=>tag[(OP0.length-2-i+OP0.length)%OP0.length])}
+ const segs=G.outer.segs||[],dP=[],dM=[];
+ for(let i=0;i<OP.length;i++){const a=OP[i],b=OP[(i+1)%OP.length],s=segs[tg?.[i]];let h;
+  if(s&&s.k==='A')h=[Math.min(half(oX)?.[0]??fb[0],half(oY)?.[0]??fb[0]),Math.min(half(oX)?.[1]??fb[1],half(oY)?.[1]??fb[1])];
+  else if(Math.abs(a[0]-b[0])<0.01){const e=Math.abs(a[0])>0.01&&Math.abs(a[0]-G.W)>0.01?ePos('h',a[0]):null;h=half(e)||half(oX)||fb}
+  else if(Math.abs(a[1]-b[1])<0.01){const e=Math.abs(a[1])>0.01&&Math.abs(a[1]-G.H)>0.01?ePos('v',a[1]):null;h=half(e)||half(oY)||fb}
+  else h=[Math.min(half(oX)?.[0]??fb[0],half(oY)?.[0]??fb[0]),Math.min(half(oX)?.[1]??fb[1],half(oY)?.[1]??fb[1])];
+  dP.push(h[0]);dM.push(h[1])}
+ const mx=sbOffset(OP,dP),mn=sbOffset(OP,dM.map(x=>-x)),mxR=sbOffset(OP,dP.map(x=>x+IN8)),mnR=sbOffset(OP,dM.map(x=>-x-IN8));
+ fill('TMPL_REJECT',BAD,[mxR,mx]);fill('TMPL_GOOD',GOOD,[mx,mn]);fill('TMPL_REJECT',BAD,[mn,mnR]);
+ PL(mx,'TMPL_MAX');PL(mn,'TMPL_MIN');PL(OP,'TMPL_NOM');
+ /* holes, slots, cut-outs: max line = largest size (+ location tolerance), min line = smallest size (- location tolerance) */
+ let bb=[Math.min(...mxR.map(p=>p[0])),Math.min(...mxR.map(p=>p[1])),Math.max(...mxR.map(p=>p[0])),Math.max(...mxR.map(p=>p[1]))];
+ const labs=[];for(const f of G.feats){const cs=ch.filter(c=>c.feat===f.n),sz=cs.filter(c=>c.grp==='size'),loc=cs.filter(c=>c.grp==='loc');
+  if(!sz.length&&!loc.length)continue;
+  const pos=data.pos&&loc.length?Math.max(...loc.map(c=>Math.max(c.tp,c.tm))):0,up=sz.length?Math.max(...sz.map(c=>c.tp))/2:data.def.size/2,dn=sz.length?Math.max(...sz.map(c=>c.tm))/2:data.def.size/2;
+  let P0,inr;if(f.k==='hole'){const r=f.d/2;P0=sbCirc(f.c,r);inr=r}else{P0=sbPts(f.loop).pts;if(sbArea(P0)<0)P0=P0.slice().reverse();inr=sbInR(P0,f.c)}
+  const lim=x=>Math.min(x,inr*0.97),dOut=up+pos,dIn=lim(dn+pos),dInR=lim(dn+pos+IN8);
+  const ring=d=>f.k==='hole'?sbCirc(f.c,Math.max(0.05,f.d/2+d)):sbOffset(P0,d);
+  const a=ring(dOut),b=ring(-dIn),aR=ring(dOut+IN8),bR=dInR<dn+pos+IN8-1e-6?null:ring(-dInR);
+  fill('TMPL_REJECT',BAD,[aR,a]);fill('TMPL_GOOD',GOOD,[a,b]);fill('TMPL_REJECT',BAD,bR?[b,bR]:[b]);
+  PL(a,'TMPL_MAX');PL(b,'TMPL_MIN');PL(P0,'TMPL_NOM');
+  labs.push({f,txt:`${f.n} `+sz.map(c=>`${c.kind==='dia'?'Ø':''}${sbFmt(c.nom)} ${sbTolTxt(c)}`).join(' × ')+(pos?` POS ±${+pos.toFixed(3)}`:''),top:Math.max(...a.map(p=>p[1]))});
+  for(const p of aR)bb=[Math.min(bb[0],p[0]),Math.min(bb[1],p[1]),Math.max(bb[2],p[0]),Math.max(bb[3],p[1])]}
+ /* feature labels in rows above the template, each on a leader to its max line */
+ const lh=2.6,boxes=[...G.feats.map(f=>{const q=sbPts(f.loop).pts,r=f.k==='hole'?f.d/2+IN8+1.5:IN8+1.5;const b=[Math.min(...q.map(p=>p[0]))-r,Math.min(...q.map(p=>p[1]))-r,Math.max(...q.map(p=>p[0]))+r,Math.max(...q.map(p=>p[1]))+r];b.f=f;return b})],
+  hitB=(b,f)=>boxes.some(o=>o.f!==f&&b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])||b[0]<bb[0]+IN8+1||b[2]>bb[2]-IN8-1||b[1]<bb[1]+IN8+1||b[3]>bb[3]-IN8-1;let rowEnd=[];
+ labs.sort((a,b)=>a.f.c[0]-b.f.c[0]).forEach(L=>{const w=L.txt.length*1.8*0.62,c=L.f.c,bot=2*c[1]-L.top;
+  for(const y of[L.top+IN8+1.2,bot-IN8-3.2]){const b=[c[0]-w/2-0.5,y-0.6,c[0]+w/2+0.5,y+2.2];if(!hitB(b,L.f)){boxes.push(b);T(L.txt,[c[0],y],1.8,'TMPL_TEXT',1,0);return}}
+  let r=0;while(rowEnd[r]!=null&&rowEnd[r]>c[0]-w/2-1.5)r++;rowEnd[r]=c[0]+w/2;const y=bb[3]+3+r*lh;T(L.txt,[c[0],y],1.8,'TMPL_TEXT',1,0);Lx([c[0],L.top],[c[0],y-0.5],'TMPL_TEXT')});bb[3]+=3+rowEnd.length*lh
+ /* sheet: legend, scale-check bars, border */
+ const x0=bb[0],w=Math.max(bb[2]-bb[0],170);let y=bb[1]-8;
+ T(`CHECK TEMPLATE 1:1 - ${part?`PART ${part.pn} REV ${part.rev}`:sbBase(data.srcName).toUpperCase().slice(0,50)}`,[x0,y],3.5,'NOTES');y-=6;
+ T('PRINT AT 100% / ACTUAL SIZE. MEASURE BOTH SCALE BARS BEFORE USE: IF EITHER IS OFF, DO NOT USE THIS SHEET.',[x0,y],2.2,'NOTES');y-=5;
+ PL([[x0,y-3],[x0+8,y-3],[x0+8,y+1],[x0,y+1]],'TMPL_TEXT');fill('TMPL_GOOD',GOOD,[[[x0,y-3],[x0+8,y-3],[x0+8,y+1],[x0,y+1]]]);T('GOOD: THE PART EDGE IS ON THE GREEN, BETWEEN THE MIN AND MAX LINES',[x0+11,y-2.2],2.2,'NOTES');y-=6;
+ PL([[x0,y-3],[x0+8,y-3],[x0+8,y+1],[x0,y+1]],'TMPL_TEXT');fill('TMPL_REJECT',BAD,[[[x0,y-3],[x0+8,y-3],[x0+8,y+1],[x0,y+1]]]);T('REJECT: ANY PART EDGE ON THE RED 1/8" (3.18 mm) BAND OUTSIDE THE MAX LINE OR INSIDE THE MIN LINE',[x0+11,y-2.2],2.2,'NOTES');y-=8;
+ T('CENTRE THE PART ON THE TEMPLATE (DASHED LINE = NOMINAL). OUTLINE BANDS = HALF THE EDGE-TO-EDGE TOLERANCE EACH SIDE.',[x0,y],2.2,'NOTES');y-=4.5;
+ T(data.pos?'HOLE / SLOT BANDS = SIZE TOLERANCE + LOCATION TOLERANCE. CHECK SIZE ALONE WITH A GAUGE.':'HOLE / SLOT BANDS = SIZE TOLERANCE ONLY. CHECK LOCATION SEPARATELY.',[x0,y],2.2,'NOTES');y-=4.5;
+ T(`FROM ${sbBase(data.srcName).toUpperCase().slice(0,60)} · ${new Date().toLocaleDateString()} · mm`,[x0,y],2.2,'NOTES');y-=9;
+ Lx([x0,y],[x0+100,y],'TMPL_TEXT');for(let i=0;i<=10;i++)Lx([x0+i*10,y],[x0+i*10,y+(i%5?1.5:3)],'TMPL_TEXT');T('100 mm',[x0+102,y],2.2,'NOTES',0,2);
+ const ix=x0+125;Lx([ix,y],[ix+101.6,y],'TMPL_TEXT');for(let i=0;i<=16;i++)Lx([ix+i*6.35,y],[ix+i*6.35,y+(i%4?1.5:3)],'TMPL_TEXT');T('4 in',[ix+103.6,y],2.2,'NOTES',0,2);
+ const bx=[x0-10,y-8,Math.max(bb[2],ix+115)+10,bb[3]+10];PL([[bx[0],bx[1]],[bx[2],bx[1]],[bx[2],bx[3]],[bx[0],bx[3]]],'BORDER');
+ const layers=SB_LAYERS([['TMPL_GOOD',3],['TMPL_REJECT',1],['TMPL_MAX',7],['TMPL_MIN',7],['TMPL_NOM',8,'DASHED'],['TMPL_TEXT',7]]);
+ return{layers,ents:E,...(dw.part?{part:dw.part,dept:''}:{}),meta:{kind:'template',...data}}}
+
+/* ---------- Print 1:1: the open drawing as true-size pages (tiled with overlap marks) or fitted to one page ---------- */
+const PAPER={letter:[215.9,279.4,'Letter'],legal:[215.9,355.6,'Legal'],tabloid:[279.4,431.8,'Tabloid / 11×17'],a4:[210,297,'A4'],a3:[297,420,'A3']};
+function entSVG(e,Y,sw){const col=colOf(e),lt=e.lt||layerOf(e.l)?.lt,da=lt==='DASHED'?' stroke-dasharray="3 1.6"':lt==='CENTER'?' stroke-dasharray="6 1.5 1 1.5"':'',N=x=>(+x).toFixed(3),
+ st=`fill="none" stroke="${col}" stroke-width="${sw}"${da}`,tx=(s,p,h,ha,va,rot)=>`<text x="${N(p[0])}" y="${N(Y(p[1]))}" font-size="${N(h/0.72)}" fill="${col}" text-anchor="${['start','middle','end'][ha||0]}" dominant-baseline="${['alphabetic','text-after-edge','central','hanging'][va||0]}"${rot?` transform="rotate(${N(-rot)} ${N(p[0])} ${N(Y(p[1]))})"`:''}>${esc(s)}</text>`,
+ ln=(a,b,x)=>`<line x1="${N(a[0])}" y1="${N(Y(a[1]))}" x2="${N(b[0])}" y2="${N(Y(b[1]))}" ${x||st}/>`,
+ ar=(at,dir,sz)=>{const a=Math.atan2(dir[1],dir[0]),p1=[at[0]-sz*Math.cos(a-.25),at[1]-sz*Math.sin(a-.25)],p2=[at[0]-sz*Math.cos(a+.25),at[1]-sz*Math.sin(a+.25)];return`<polygon points="${[at,p1,p2].map(p=>N(p[0])+','+N(Y(p[1]))).join(' ')}" fill="${col}"/>`};
+ switch(e.t){
+ case'line':return ln(e.a,e.b);
+ case'circle':return`<circle cx="${N(e.p[0])}" cy="${N(Y(e.p[1]))}" r="${N(e.r)}" ${st}/>`;
+ case'arc':{let s=e.s,en=e.e;while(en<=s)en+=360;const P=d=>[e.p[0]+e.r*Math.cos(d*D2R),e.p[1]+e.r*Math.sin(d*D2R)],a=P(s),b=P(en);return`<path d="M${N(a[0])} ${N(Y(a[1]))}A${N(e.r)} ${N(e.r)} 0 ${en-s>180?1:0} 0 ${N(b[0])} ${N(Y(b[1]))}" ${st}/>`}
+ case'poly':return`<${e.closed?'polygon':'polyline'} points="${e.pts.map(p=>N(p[0])+','+N(Y(p[1]))).join(' ')}" ${st}/>`;
+ case'fill':return`<path d="${(e.rings||[]).map(r=>'M'+r.map(p=>N(p[0])+' '+N(Y(p[1]))).join('L')+'Z').join('')}" fill="${col}" fill-opacity="${e.op??0.5}" fill-rule="evenodd" stroke="none"/>`;
+ case'text':return tx(String(e.s),e.p,e.h,e.ha,e.va,e.rot);
+ case'dim':{const g=dimGeo(e),h=e.h||2.5,L=dist(g.q1,g.q2)||1,u=[(g.q2[0]-g.q1[0])/L,(g.q2[1]-g.q1[1])/L],m=[(g.q1[0]+g.q2[0])/2,(g.q1[1]+g.q2[1])/2],n=[-Math.sin(g.ang*D2R),Math.cos(g.ang*D2R)];
+  return ln(e.a,g.q1)+ln(e.b,g.q2)+ln(g.q1,g.q2)+ar(g.q1,[-u[0],-u[1]],h*.8)+ar(g.q2,u,h*.8)+tx(dimText(e),[m[0]+n[0]*h*.35,m[1]+n[1]*h*.35],h,1,0,g.ang)}
+ case'bal':{const r=e.r||3.2,d=dist(e.p,e.to)||1,u=[(e.to[0]-e.p[0])/d,(e.to[1]-e.p[1])/d],lc=e.lc||col;
+  return`<circle cx="${N(e.p[0])}" cy="${N(Y(e.p[1]))}" r="${N(r)}" ${st}/>`+ln([e.p[0]+u[0]*r,e.p[1]+u[1]*r],e.to,`stroke="${lc}" stroke-width="${sw}"`)+(e.arrow?ar(e.to,u,r*.7).replace(`fill="${col}"`,`fill="${lc}"`):'')+tx(String(e.s),e.p,String(e.s).length>2?r*.55:r*.68,1,2,0)}}
+ return''}
+function printSheets(paper,mode){if(!dw)return;const vis=dw.ents.filter(e=>layerOf(e.l)?.on!==false);if(!vis.length)return toast('Nothing to print');
+ let b=[1e9,1e9,-1e9,-1e9];for(const e of vis){const q=bbox(e);b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])]}
+ b=[b[0]-1,b[1]-1,b[2]+1,b[3]+1];const BW=b[2]-b[0],BH=b[3]-b[1],M=8,OV=10,[p0,p1]=PAPER[paper];
+ const tiles=(pw,ph)=>{const w=pw-2*M,h=ph-2*M-6;return{pw,ph,w,h,nc:Math.max(1,Math.ceil((BW-OV)/(w-OV))),nr:Math.max(1,Math.ceil((BH-OV)/(h-OV)))}};
+ const A=tiles(p0,p1),B=tiles(p1,p0),L=mode==='fit'?(BW>BH?B:A):(A.nc*A.nr<=B.nc*B.nr?A:B);
+ const order=[...vis.filter(e=>e.t==='fill'),...vis.filter(e=>e.t!=='fill')],Y=y=>-y,body=order.map(e=>entSVG(e,Y,0.25)).join('');
+ const meta=dw.meta,isT=meta?.kind==='template',pages=[];
+ if(mode==='fit'){const s=Math.min(L.w/BW,L.h/BH);pages.push({vb:[b[0],-b[3],BW,BH],w:BW*s,h:BH*s,label:`${esc(dw.name)} · fitted to page (scale ${(s).toFixed(3)}:1)${isT?' · NOT TRUE SIZE: DO NOT USE TO CHECK PARTS':''}`})}
+ else{let marks='';if(L.nc*L.nr>1)for(let i=0;i<=L.nc;i++)for(let j=0;j<=L.nr;j++){const x=b[0]+i*(L.w-OV)+(i?OV/2:0),y=b[3]-j*(L.h-OV)-(j?OV/2:0);marks+=`<path d="M${x-4} ${-y}h8M${x} ${-y-4}v8" stroke="#000" stroke-width="0.2" fill="none"/><circle cx="${x}" cy="${-y}" r="1.5" stroke="#000" stroke-width="0.2" fill="none"/>`}
+  for(let j=0;j<L.nr;j++)for(let i=0;i<L.nc;i++)pages.push({vb:[b[0]+i*(L.w-OV),-(b[3]-j*(L.h-OV)),L.w,L.h],w:L.w,h:L.h,marks,label:`${esc(dw.name)} · 1:1 TRUE SIZE · page ${j*L.nc+i+1} of ${L.nc*L.nr} (row ${j+1}, column ${i+1})${L.nc*L.nr>1?' · overlap the pages 10 mm and line up the ⊕ marks':''}`})}
+ const html=`<!doctype html><html><head><meta charset="utf-8"><title>${esc(dw.name)}</title><style>@page{size:${L.pw}mm ${L.ph}mm;margin:0}html,body{margin:0;padding:0}
+ .pg{position:relative;width:${L.pw}mm;height:${L.ph}mm;overflow:hidden;page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}
+ .pg svg{position:absolute;left:${M}mm;top:${M+6}mm;font-family:"IBM Plex Sans",Arial,sans-serif;overflow:hidden}.lb{position:absolute;left:${M}mm;top:${M-2}mm;font:9pt Arial,sans-serif}
+ @media screen{body{background:#888}.pg{background:#fff;margin:10px auto}}</style></head><body>`+
+  pages.map(p=>`<div class="pg"><div class="lb">${p.label}</div><svg xmlns="http://www.w3.org/2000/svg" width="${p.w}mm" height="${p.h}mm" viewBox="${p.vb.map(v=>(+v).toFixed(3)).join(' ')}">${body}${p.marks||''}</svg></div>`).join('')+`</body></html>`;
+ let fr=$('#prFrame');if(fr)fr.remove();fr=document.createElement('iframe');fr.id='prFrame';fr.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';document.body.appendChild(fr);
+ fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){toast('Printing is blocked in this view')}};fr.srcdoc=html;window.__lastPrint=html;
+ log(`Print ${mode==='fit'?'fitted':'1:1'}: ${pages.length} page(s) ${PAPER[paper][2]} ${L.pw>L.ph?'landscape':'portrait'}`)}
+$('#bPrint').onclick=()=>{if(!dw)return toast('Open a drawing first');$('#prInfo').textContent=dw.meta?.kind==='template'?'Check templates must be printed at 1:1 and 100% (actual size) to be used on parts.':'1:1 prints the drawing at true size across as many pages as it needs.';$('#prDlg').classList.add('show')};
+$('#prNo').onclick=()=>$('#prDlg').classList.remove('show');
+$('#prOk').onclick=()=>{$('#prDlg').classList.remove('show');try{localStorage.setItem('shopcad-paper',$('#prPaper').value)}catch{}printSheets($('#prPaper').value,$('#prMode').value)};
+try{const p=localStorage.getItem('shopcad-paper');if(p&&PAPER[p])$('#prPaper').value=p}catch{}
 
 const ro=new ResizeObserver(resize);ro.observe($('#stage'));
 // menus and panels: hide with the arrow on their edge, resize by dragging the edge line
@@ -1316,6 +1730,7 @@ SCP.add({id:'rail',el:$('.railw'),edge:'right',label:'tool bar',min:52,max:240,d
 SCP.add({id:'side',el:$('.app>aside.side'),edge:'left',label:'side panel',min:220,max:()=>Math.max(260,innerWidth*0.6),def:300,set:w=>setv(appEl,'--sideW',w==null?'14px':w+'px')});
 SCP.add({id:'cmd',el:$('.cmd'),edge:'top',label:'command line',min:24,max:()=>Math.max(60,innerHeight*0.5),def:54,set:(w,d)=>d||w==null?appEl.style.removeProperty('--cmdH'):setv(appEl,'--cmdH',w+'px')});
 SCP.add({id:'tree',el:$('.pv>div'),edge:'right',label:'parts tree',min:240,max:()=>Math.max(300,innerWidth*0.7),def:380,set:w=>setv($('.pv'),'--treeW',w==null?'16px':w+'px')});
+SCP.add({id:'sb',el:$('#sbDlg'),edge:'left',label:'stamping blank panel',min:360,max:()=>Math.max(380,innerWidth-60),def:640,set:w=>{$('#sbDlg').style.width=w==null?'16px':'min('+w+'px,96vw)'}});
 SCP.add({id:'det',el:$('#detDlg'),edge:'left',label:'callouts panel',min:300,max:()=>Math.max(320,innerWidth-60),def:480,set:w=>{$('#detDlg').style.width=w==null?'16px':'min('+w+'px,94vw)'}});
 /* picture of one drawing for QualityCore's Part Insp. Standard / Work Instructions sheet (that page loads this one hidden) */
 window.SHOPCAD_RENDER=async(id,wpx)=>{const t0=Date.now();while(!drawings[id]&&Date.now()-t0<20000){if(dbh&&partsLoaded&&Date.now()-t0>6000)break;await new Promise(r=>setTimeout(r,250))}
