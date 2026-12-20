@@ -187,7 +187,7 @@ html.pdrag iframe,html.pdrag canvas{pointer-events:none}
  </footer>
 </div>
 <div class="dlg" id="dlg"><div><h2 id="dT"></h2><p id="dP" class="hint"></p><input id="dI" type="text" style="width:100%"><div class="row" style="justify-content:flex-end"><button id="dNo">Cancel</button><button id="dOk" class="on">OK</button></div></div></div>
-<div class="dlg" id="libDlg"><div><h2>Drawing library</h2><p class="hint">Saved part drawings. Opening one adds it to the shared drawing list.</p><div id="libList"></div><div class="row" style="justify-content:flex-end"><button id="libClose">Close</button></div></div></div>
+<div class="dlg" id="libDlg"><div><h2>Drawing library</h2><p class="hint">Add a drawing: one of your customers' drawings kept online in QualityCore, a file from this computer, or a sample.</p><div id="libList"></div><div class="row" style="justify-content:flex-end"><button id="libClose">Close</button></div></div></div>
 <section class="view show" id="vParts"><div class="vh"><h2>Parts</h2><input id="pSearch" type="text" placeholder="Search part # or description"><button id="bNewPart" class="on">New part</button><span class="sp" style="flex:1"></span><button id="bToCad">Open drawing editor</button><span id="stat2" class="chip">Connecting…</span></div>
  <div class="vb"><div class="pv"><div><div class="tree" id="pTree"></div><p class="hint" id="pEmpty"></p></div><div class="prev" id="pPrev"><p class="hint">Select an item in the tree.</p></div></div></div></section><input id="mFile" type="file" accept=".pdf,.dxf" hidden><input id="oFile" type="file" accept=".pdf,.dxf,.png,.jpg,.jpeg,.gif,.webp,.bmp" hidden>
 <section class="view" id="vPis"><div class="vh"><button id="pisBack">← Parts</button><h2 id="pisTitle">PIS</h2><span class="sp" style="flex:1"></span><button id="pisPull">Pull balloons…</button><button id="pisAdd">Add row</button><button id="pisPrint">Open print</button><button id="pisExport" class="on">Export PIS (.docx)</button></div>
@@ -845,12 +845,64 @@ window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(dra
 $('#bUndo').onclick=doUndo;$('#bRedo').onclick=doRedo;$('#bExt').onclick=zoomExt;
 
 /* ---------- library (drawings shipped with the page) ---------- */
-$('#bLib').onclick=async()=>{const box=$('#libList');box.textContent='Loading…';$('#libDlg').classList.add('show');
- try{const r=await fetch('library/index.json');const items=await r.json();box.innerHTML=items.map((it,i)=>`<div class="row" style="justify-content:space-between;align-items:center"><span>${esc(it.name)}</span><button data-li="${i}">${drawings[it.id]?'Open':'Add'}</button></div>`).join('');
-  box.onclick=async ev=>{const b=ev.target.closest('[data-li]');if(!b)return;const it=items[+b.dataset.li];$('#libDlg').classList.remove('show');
-   if(drawings[it.id]){loadDoc(it.id,drawings[it.id].data);return}
-   const d=await (await fetch('library/'+it.file)).json();drawings[it.id]={name:d.name,data:d};loadDoc(it.id,d);renderDwgSel();await save();log('Added '+d.name)}}
- catch(e){box.textContent='Library not available.'}};
+/* Library: Add brings in a drawing you choose - one of this company's drawings kept online in QualityCore (each part's
+   Drawings tab and its uploaded prints, by customer), a file from this computer, or a sample drawing. Nothing is added until you pick. */
+const qcHost=()=>{try{return window.parent!==window&&window.parent.QC&&window.parent.QC.api?window.parent.QC:null}catch{return null}};
+const curPartKey=()=>{const k=String(selNode||'').split('/')[0];return parts[k]?k:(dw?.part&&parts[dw.part]?dw.part:'')};
+async function libStandalone(name,kind,file,text){const doc={name,layers:[{name:'0',col:7,on:true,lt:'CONTINUOUS'},{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'},{name:'NOTES',col:7,on:true,lt:'CONTINUOUS'}],ents:[]};
+ if(kind==='dxf'){const r=parseDXF(text);doc.layers=[...r.layers.filter(l=>l.name!=='BALLOON'),{name:'BALLOON',col:3,on:true,lt:'CONTINUOUS'}];doc.ents=r.ents}else doc.under={on:true,page:1,op:.75,asset:String(file)};
+ const id=uniqueId(name),d=JSON.parse(JSON.stringify({...doc,tok:rid(),at:Date.now()}));if(dbh)await dbh.doc('drawings/'+id).set(d);drawings[id]={name,data:d};renderDwgSel();openDrawing(id);if(!dbh)save();return id}
+let libTab='cust';
+$('#bLib').onclick=()=>{$('#libDlg').classList.add('show');libShow()};
+async function libShow(){const box=$('#libList'),Q=qcHost(),pk=curPartKey();
+ box.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${[['cust','Customer drawings (online)'],['pc','From this computer'],['lib','Sample drawings']].map(([k,t])=>`<button data-lt="${k}"${libTab===k?' class="on"':''}>${t}</button>`).join('')}</div><div id="libBody">Loading…</div>`;
+ box.querySelectorAll('[data-lt]').forEach(b=>b.onclick=()=>{libTab=b.dataset.lt;libShow()});const body=$('#libBody');
+ const partOpts=(none)=>(none?`<option value="">No part (a drawing on its own)</option>`:'')+Object.keys(parts).sort((x,y)=>String(parts[x].pn).localeCompare(String(parts[y].pn))).map(k=>`<option value="${esc(k)}"${k===pk?' selected':''}>${esc(parts[k].pn)} Rev ${esc(parts[k].rev||'-')}${parts[k].customer?' · '+esc(parts[k].customer):''}</option>`).join('');
+ if(libTab==='lib'){try{const items=await (await fetch('library/index.json')).json();
+   body.innerHTML='<p class="hint">Example drawings that come with Shop CAD.</p>'+items.map((it,i)=>`<div class="row" style="justify-content:space-between;align-items:center"><span>${esc(it.name)}</span><button data-li="${i}">${drawings[it.id]?'Open':'Add'}</button></div>`).join('');
+   body.onclick=async ev=>{const b=ev.target.closest('[data-li]');if(!b)return;const it=items[+b.dataset.li];$('#libDlg').classList.remove('show');
+    if(drawings[it.id]){loadDoc(it.id,drawings[it.id].data);return}
+    const d=await (await fetch('library/'+it.file)).json();drawings[it.id]={name:d.name,data:d};loadDoc(it.id,d);renderDwgSel();await save();log('Added '+d.name)}}
+  catch(e){body.textContent='Sample drawings not available.'}return}
+ if(libTab==='pc'){
+  body.innerHTML=`<p class="hint">A PDF, DXF or picture (PNG / JPG) from this computer. PDFs and pictures are saved with the part (on its Drawings tab) and shown under the drawing; a DXF is read in as lines.</p>
+   <div class="f"><label>Part</label><select id="lpPart">${partOpts(true)}</select></div><div class="f"><label>Purpose</label><select id="lpPur">${USES.map(u=>`<option>${esc(u)}</option>`).join('')}</select></div>
+   <div class="row" style="justify-content:flex-end"><input type="file" id="lpFile" accept=".pdf,.dxf,.png,.jpg,.jpeg" hidden><button id="lpGo" class="on">Choose file…</button></div>`;
+  $('#lpGo').onclick=()=>$('#lpFile').click();
+  $('#lpFile').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;const kind=kindOfName(f.name),k=$('#lpPart').value,pur=$('#lpPur').value,nm=f.name.replace(/\.[^.]+$/,'');
+   if(!kind){toast('Use a PDF, DXF or picture (PNG / JPG)');return}
+   try{if(!k){if(kind!=='dxf'){toast('Pick the part a PDF or picture belongs to (it is saved on that part\'s Drawings tab)');return}$('#libDlg').classList.remove('show');await libStandalone(nm,'dxf',null,await f.text());toast('Drawing added');return}
+    if(!assets?.drawing){toast('Uploads are not available in this view');return}
+    const p=parts[k];toast('Saving '+f.name+' with '+p.pn+'…');const text=kind==='dxf'?await f.text():null;
+    const up=await assets.drawing(f,{pn:p.pn,rev:p.rev,desc:p.desc,customer:p.customer,qcId:p.qcId},{name:nm,purpose:pur,op:''});
+    if(up.qcId&&!p.qcId){p.qcId=up.qcId;dbh.doc('parts/'+k).update({qcId:up.qcId}).catch(()=>{})}
+    $('#libDlg').classList.remove('show');const id=await makeOwn(k,{file:up.id,kind,name:nm,purpose:pur,op:'',rec:up.rec},text);toast('Drawing added to '+p.pn);openDrawing(id)}
+   catch(e){toast('Could not add the drawing: '+(e?.message||e))}};
+  return}
+ /* customer drawings kept online in this company's QualityCore */
+ if(!Q){body.textContent='Online drawings are only available inside QualityCore.';return}
+ let list=[];
+ try{const [qp,dr,f1,f2]=await Promise.all([Q.api('GET','m/parts').catch(()=>[]),Q.api('GET','m/part_drawings').catch(()=>[]),Q.api('GET','files?module=part_drawings').catch(()=>[]),Q.api('GET','files?module=parts').catch(()=>[])]);
+  const P={};qp.forEach(r=>{P[r.id]=r});const D={};dr.forEach(r=>{D[r.id]=r});
+  f1.forEach(f=>{const d=D[f.record_id];if(!d)return;const pp=P[d.part_id]||{};list.push({file:f.id,name:f.filename,title:d.title||'',purpose:d.purpose||'Other',op:d.op_no||'',rec:d.id,pn:pp.part_no||d.drawing_no||'',rev:pp.rev||d.rev||'',cust:pp.customer||'',desc:pp.name||'',qcId:pp.id||null,status:d.status||''})});
+  f2.forEach(f=>{const pp=P[f.record_id];if(!pp)return;list.push({file:f.id,name:f.filename,title:'',purpose:'Customer print (master)',op:'',rec:null,pn:pp.part_no||'',rev:pp.rev||'',cust:pp.customer||'',desc:pp.name||'',qcId:pp.id,status:''})})}
+ catch(e){body.textContent='Could not read the drawings: '+(e?.message||e);return}
+ list=list.filter(x=>kindOfName(x.name));
+ const custs=[...new Set(list.map(x=>x.cust).filter(Boolean))].sort(),cur0=pk?parts[pk].customer||'':'';
+ body.innerHTML=`<p class="hint">Drawings saved in QualityCore for your customers' parts (each part's Drawings tab and uploaded prints). Pick one to add.</p>
+  <div class="row" style="gap:6px"><select id="lcCust"><option value="">All customers</option>${custs.map(c=>`<option${c===cur0?' selected':''}>${esc(c)}</option>`).join('')}</select><input id="lcQ" type="text" placeholder="Search part # or file" style="flex:1"></div>
+  <div id="lcList" style="max-height:340px;overflow:auto;margin-top:6px"></div>`;
+ const draw_=()=>{const c=$('#lcCust').value,q=$('#lcQ').value.trim().toLowerCase();const L=list.filter(x=>(!c||x.cust===c)&&(!q||(x.pn+' '+x.name+' '+x.title).toLowerCase().includes(q)));
+  $('#lcList').innerHTML=L.length?L.map(x=>`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #ddd;padding:3px 0"><span><b>${esc(x.pn)}</b> Rev ${esc(x.rev||'-')}${x.cust?' · '+esc(x.cust):''}<br><span class="hint">${esc(x.purpose)}${x.op?' · Op '+esc(x.op):''} · ${esc(x.title||x.name)}${x.title&&x.title!==x.name?' ('+esc(x.name)+')':''}${x.status&&x.status!=='Current'?' · '+esc(x.status):''}</span></span><button data-lc="${list.indexOf(x)}">Add</button></div>`).join(''):'<p class="hint">No drawings found.</p>'};
+ $('#lcCust').onchange=draw_;$('#lcQ').oninput=draw_;draw_();
+ $('#lcList').onclick=async ev=>{const b=ev.target.closest('[data-lc]');if(!b)return;const x=list[+b.dataset.lc],kind=kindOfName(x.name),nm=(x.title||x.name).replace(/\.[^.]+$/,'');$('#libDlg').classList.remove('show');
+  try{const U=v=>String(v||'').trim().toUpperCase();let k=Object.keys(parts).find(i=>(x.qcId&&String(parts[i].qcId)===String(x.qcId))||(U(parts[i].pn)===U(x.pn)&&U(parts[i].rev)===U(x.rev)));
+   const text=kind==='dxf'?await (await shopcadAsset(x.file)).text():null;
+   if(k){const have=Object.values(parts[k].own||{}).find(o=>String(o.file)===String(x.file));if(have&&drawings[have.dwg]){openDrawing(have.dwg);return}
+    if(parts[k].master?.kind==='pdf'&&String(parts[k].master.asset)===String(x.file)){openDrawing(parts[k].masterDwg);return}
+    const id=await makeOwn(k,{file:x.file,kind,name:nm,purpose:x.purpose,op:x.op,rec:x.rec},text);toast('Drawing added to '+parts[k].pn);openDrawing(id);return}
+   await libStandalone(`${x.pn} ${x.rev} · ${nm}`,kind,x.file,text);toast('Drawing added')}
+  catch(e){toast('Could not add the drawing: '+(e?.message||e))}}}
 $('#libClose').onclick=()=>$('#libDlg').classList.remove('show');
 
 /* ---------- DXF in ---------- */
