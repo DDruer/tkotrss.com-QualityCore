@@ -63,7 +63,7 @@ class handler(Base):
             S.db()  # make sure the per-thread connection exists
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
-        if self.path.split('?')[0].rstrip('/') == '/api/site-admin' and method == 'GET':
+        if self.path.split('?')[0].rstrip('/') in ('/api/site-admin', '/site/admin.html', '/site/admin') and method == 'GET':
             return self._site_admin()   # the website admin panel: sent only to the owner account
         if self.path.split('?')[0].rstrip('/') == '/api/site-version' and method == 'GET':
             # what is running right now, from the hosting's own build details (the admin panel's change log checks
