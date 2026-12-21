@@ -63,9 +63,13 @@ class handler(Base):
             S.db()  # make sure the per-thread connection exists
         except Exception as e:
             return self._json(503, {'error': 'Database unavailable: %s' % e})
+        if self.path.split('?')[0].rstrip('/') == '/api/site-admin' and method == 'GET':
+            return self._site_admin()   # the website admin panel: sent only to the owner account
         if self.path.split('?')[0].rstrip('/') == '/api/site-version' and method == 'GET':
             # what is running right now, from the hosting's own build details (the admin panel's change log checks
             # its list against this); the same facts are public in the GitHub repository
+            if not self._is_owner():
+                return self._json(403, {'error': 'Only the site owner can see this.'})
             env = os.environ.get
             return self._json(200, {
                 'commit': env('VERCEL_GIT_COMMIT_SHA') or None,
@@ -166,6 +170,39 @@ class handler(Base):
             self.send(200, {'id': cur.lastrowid})
             return True
         return False
+
+    def _is_owner(self):
+        try:
+            uid = qc_company.session_user_id(S, self)
+            return bool(uid) and qc_company.is_owner(S, uid)
+        except Exception:
+            traceback.print_exc()
+            return False
+
+    def _site_admin(self):
+        """The admin panel is not a public file: it is put together here and sent only to the signed-in owner."""
+        if self._is_owner():
+            root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'site')
+            if not os.path.isdir(root):
+                root = '/var/task/site'
+            rd = lambda n: open(os.path.join(root, n), encoding='utf-8').read()
+            page = rd('_admin_page.html').replace('<!--#header-->', rd('_header.html')).replace('<!--#footer-->', rd('_footer.html'))
+            status = 200
+        else:
+            status = 403
+            page = ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                    '<meta name="robots" content="noindex,nofollow"><title>Private page</title><link rel="stylesheet" href="/site/styles.css"></head>'
+                    '<body><main class="band"><div class="wrap" style="max-width:560px"><h1 style="font-size:28px">This page is private</h1>'
+                    '<p>Only the site owner can open it. If that is you, sign in with your TKOT admin account, then open this page again.</p>'
+                    '<p><a class="btn primary" href="/index.html">Sign in</a> <a class="btn ghost" href="/site/">Back to the website</a></p></div></main></body></html>')
+        body = page.encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store, private')
+        self.send_header('X-Robots-Tag', 'noindex, nofollow')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _json(self, status, obj):
         body = json.dumps(obj).encode('utf-8')

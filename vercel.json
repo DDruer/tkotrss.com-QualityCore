@@ -5,11 +5,19 @@
   "outputDirectory": "cloud-dist",
   "functions": {
     "api/index.py": {
-      "includeFiles": "qualitycore-web/index.html",
+      "includeFiles": "{qualitycore-web/index.html,site/_*.html}",
       "maxDuration": 300
     }
   },
   "rewrites": [
+    {
+      "source": "/site/admin.html",
+      "destination": "/api/index?__p=site-admin"
+    },
+    {
+      "source": "/site/admin",
+      "destination": "/api/index?__p=site-admin"
+    },
     {
       "source": "/mcp",
       "destination": "/api/index?__p=mcp"
