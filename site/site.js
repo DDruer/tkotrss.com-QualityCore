@@ -22,6 +22,22 @@
   });
   document.addEventListener('click', e => dds.forEach(dd => { if (!dd.contains(e.target)) setOpen(dd, false); }));
 
+  // TKOT Training account: the header buttons and the Training menu show Log in / Sign up, or My training / Log out
+  window.tkotAccount = fetch('/api/training/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).then(j => j.user || null).catch(() => null);
+  window.tkotAccount.then(u => {
+    if (!u) return;
+    document.querySelectorAll('[data-acct]').forEach(box => {
+      const [a, b] = box.querySelectorAll('a');
+      a.textContent = 'My training'; a.href = '/site/training-account.html'; a.title = u.name;
+      b.textContent = 'Log out'; b.href = '#';
+      b.addEventListener('click', async e => {
+        e.preventDefault();
+        try { const r = await fetch('/api/training/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (!r.ok) throw 0; location.href = '/site/training.html'; }
+        catch (x) { b.textContent = 'Try again'; }
+      });
+    });
+  });
+
   // forms
   const sel = $('#cf-dept');
   const pick = v => { if (!v || !sel) return; for (const o of sel.options) if (o.text === v || o.value === v) { sel.value = o.value; return; } };

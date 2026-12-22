@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Training account: log in or sign up | TKOT &amp; RSS International</title>
+<link rel="icon" href="/site/logos/tkot.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;800&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/styles.css">
+</head><body data-page="training">
+<!--#header-->
+<main>
+<section class="band soft" style="min-height:60vh"><div class="wrap"><div class="acctbox">
+  <h1 id="acct-title">TKOT Training account</h1>
+  <nav class="tabs" id="acct-tabs" aria-label="Log in or sign up"><a href="#login">Log in</a><a href="#signup">Sign up</a></nav>
+
+  <form class="cf" data-view="login" novalidate>
+    <div class="f"><label for="li-email">Email</label><input id="li-email" name="email" type="email" autocomplete="username" maxlength="200" required></div>
+    <div class="f"><label for="li-pw">Password</label><input id="li-pw" name="password" type="password" autocomplete="current-password" maxlength="200" required></div>
+    <button class="btn primary" type="submit" style="width:100%">Log in</button>
+    <div class="result" role="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:12px"><a href="#forgot">Forgot your password?</a> · New here? <a href="#signup">Sign up</a></p>
+  </form>
+
+  <form class="cf" data-view="signup" hidden novalidate>
+    <div class="f"><fieldset><legend>I am <span class="req">*</span></legend>
+      <div class="checks" style="grid-template-columns:1fr">
+        <label><input type="radio" name="kind" value="client" checked>A client, company or student</label>
+        <label><input type="radio" name="kind" value="staff">TKOT / RSS staff (we confirm staff accounts)</label>
+      </div></fieldset></div>
+    <div class="row">
+      <div class="f"><label for="su-name">Your name <span class="req">*</span></label><input id="su-name" name="name" autocomplete="name" maxlength="120" required></div>
+      <div class="f"><label for="su-company">Company or school</label><input id="su-company" name="company" autocomplete="organization" maxlength="160"></div>
+    </div>
+    <div class="row">
+      <div class="f"><label for="su-email">Email <span class="req">*</span></label><input id="su-email" name="email" type="email" autocomplete="username" maxlength="200" required></div>
+      <div class="f"><label for="su-phone">Phone <span class="req">*</span></label><input id="su-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required></div>
+    </div>
+    <div class="row">
+      <div class="f"><label for="su-pw">Password <span class="req">*</span></label><input id="su-pw" name="password" type="password" autocomplete="new-password" maxlength="200" required></div>
+      <div class="f"><label for="su-pw2">Password again <span class="req">*</span></label><input id="su-pw2" name="confirm" type="password" autocomplete="new-password" maxlength="200" required></div>
+    </div>
+    <p class="small">At least 8 characters, with letters and numbers.</p>
+    <div class="hp" aria-hidden="true"><label for="su-web">Leave this empty</label><input id="su-web" name="website" tabindex="-1" autocomplete="off"></div>
+    <button class="btn sun" type="submit" style="width:100%">Create my account</button>
+    <div class="result" role="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:12px">We use your details only for your training. We never sell or share them.</p>
+  </form>
+
+  <form class="cf" data-view="forgot" hidden novalidate>
+    <p>Enter your email and we'll send you a link to choose a new password, within one business day. In a hurry? Call <a href="tel:+12262805733">226-280-5733</a>.</p>
+    <div class="f"><label for="fo-email">Email</label><input id="fo-email" name="email" type="email" autocomplete="username" maxlength="200" required></div>
+    <button class="btn primary" type="submit" style="width:100%">Send me a link</button>
+    <div class="result" role="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:12px"><a href="#login">Back to log in</a></p>
+  </form>
+
+  <form class="cf" data-view="reset" hidden novalidate>
+    <div class="f"><label for="re-pw">New password</label><input id="re-pw" name="password" type="password" autocomplete="new-password" maxlength="200" required></div>
+    <div class="f"><label for="re-pw2">New password again</label><input id="re-pw2" name="confirm" type="password" autocomplete="new-password" maxlength="200" required></div>
+    <p class="small">At least 8 characters, with letters and numbers.</p>
+    <button class="btn primary" type="submit" style="width:100%">Save my new password</button>
+    <div class="result" role="status" aria-live="polite"></div>
+    <p class="small" style="margin-top:12px"><a href="#forgot">Ask for a new link</a></p>
+  </form>
+
+  <div data-view="account" hidden>
+    <div class="panel"><h3 id="me-name"></h3><p class="small" id="me-info" style="margin:0"></p>
+      <div class="btns"><a class="btn sun" href="/site/training.html">Order courses</a></div></div>
+    <div class="panel" style="margin-top:14px"><h3>Your training orders</h3><div id="me-orders"><p class="small">Loading…</p></div></div>
+  </div>
+</div></div></section>
+</main>
+<!--#footer-->
+<script src="/site/training-account.js" defer></script>
+</body></html>

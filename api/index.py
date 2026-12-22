@@ -19,6 +19,7 @@ import qc_mail  # noqa: E402
 import qc_company  # noqa: E402
 import qc_contact  # noqa: E402
 import qc_tenant  # noqa: E402
+import qc_training  # noqa: E402
 
 _ERR = None
 MOVE_ORIGIN = 'https://ddruer.github.io'
@@ -81,6 +82,8 @@ class handler(Base):
                 'host': 'Vercel', 'project': 'qualitycore', 'environment': env('VERCEL_ENV') or None,
                 'region': env('VERCEL_REGION') or None, 'deployment': env('VERCEL_DEPLOYMENT_ID') or None})
         try:
+            if qc_training.handle(S, self, method):  # TKOT Training accounts (separate from QualityCore sign-ins)
+                return
             if qc_contact.handle(S, self, method):  # the tkotrss.com contact form and its inbox (no company needed)
                 return
         except Exception as e:  # never a bare "Internal Server Error"

@@ -136,6 +136,9 @@ Other places drawings appear:
   `recruitment.html`, `software.html` (QualityCore, under the Software menu) and `inbox.html` (website messages,
   QualityCore administrators only). `_header.html`, `_contact.html` and `_footer.html` are put into every page by
   `cloud/build.mjs`, which publishes the site at `/site/`.
+- TKOT Training accounts (`api/qc_training.py`, `site/training-account.html`): clients and staff sign up and log in to see
+  their training orders, here and on the portal's Quality Training page. Own tables (`train_*`) and cookie; they are not
+  QualityCore users. The owner confirms staff in the admin panel. Test: `python3 cloud/test_training.py`.
 - On the tkotrss.com and www.tkotrss.com addresses, `/` goes to `/site/` (redirect in `vercel.json`), so the same
   Vercel project serves the website and QualityCore. Add the domain to the Vercel project and point its DNS there.
 - Contact form: `POST /api/contact` (`api/qc_contact.py`) keeps each message in table `web_contacts` and puts one short

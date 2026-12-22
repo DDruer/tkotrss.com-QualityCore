@@ -307,3 +307,23 @@ body[data-page=home] .homeicon{color:var(--blue);box-shadow:inset 0 -4px 0 var(-
 @media (max-width:860px){.progs{grid-template-columns:38px repeat(5,minmax(0,1fr))}.prog:last-child{border-right:0}}
 .pointup{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-left:4px solid var(--sun);border-radius:12px;padding:10px 14px;font-weight:700;color:var(--deep);max-width:640px}
 .pointup span{font-size:22px;color:var(--blue2)}
+
+/* ===== TKOT Training accounts: Log in / Sign up in the fixed header (training pages) and in the Training menu ===== */
+.tl-acct{display:none;gap:8px}
+body[data-page=training] .tl-acct{display:flex}
+.tl-acct a{padding:3px 14px;border-radius:20px;font-weight:800;border:2px solid #fff;white-space:nowrap}
+.tl-acct .tl-signup{background:#fff;color:var(--blue2)}
+.tl-acct a:hover{text-decoration:none;background:var(--sky);color:var(--blue)}
+.dd-menu .acct{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.dd-menu .acct .btn{display:block;text-align:center;border-radius:30px;padding:8px 10px}
+.dd-menu .acct .primary,.dd-menu .acct .primary:hover,.dd-menu .acct .primary:focus{color:#fff;background:var(--blue2)}
+.dd-menu .acct .sun:hover,.dd-menu .acct .sun:focus{background:#ffc566;color:#1f2433}
+.acctbox{max-width:560px;margin:0 auto}
+.acctbox h1{font-size:26px;color:var(--deep);margin-bottom:14px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--soft);border-radius:12px;padding:5px;margin-bottom:16px}
+.tabs a{text-align:center;padding:9px;border-radius:9px;text-decoration:none;font-weight:800}
+.tabs a[aria-current]{background:var(--blue2);color:#fff}
+.order{white-space:pre-wrap;font:14px/1.5 inherit;font-family:inherit;margin:8px 0 0}
+[data-view][hidden]{display:none}
+@media (max-width:860px){body[data-page=training] .tl-right a[href^=mailto]{display:none}}
+@media (max-width:520px){body[data-page=training] .tl-right{gap:8px}body[data-page=training] .tl-right>a[href^=tel]{display:none}.tl-acct a{padding:3px 11px}}

@@ -77,6 +77,14 @@
   render();
 
   const form = $('#order-form');
+  // logged in: fill in the buyer's details (never over something already typed)
+  let me = null;
+  const fill = () => { if (me) ['name', 'company', 'email', 'phone'].forEach(k => { const i = form.elements[k]; if (!i.value) i.value = me[k] || ''; }); };
+  if (window.tkotAccount) window.tkotAccount.then(u => {
+    me = u; if (!u) return; fill();
+    const n = $('#order-acct'); n.textContent = 'Ordering as ' + u.name + '. This order will be listed under ';
+    const a = document.createElement('a'); a.href = '/site/training-account.html'; a.textContent = 'My training'; n.append(a, '.');
+  });
   form.addEventListener('change', e => { if (e.target.name === 'booking') $('#people-box').hidden = e.target.value === 'Myself'; });
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -101,7 +109,7 @@
       const r = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.name, company: d.company || '', phone: d.phone, email: d.email, department: 'Training order', message: msg, website: d.website || '', page: location.pathname }) });
       let j = {}; try { j = await r.json(); } catch (x) { }
       if (!r.ok) throw new Error(j.error || 'The order could not be sent (' + r.status + ').');
-      Object.keys(qty).forEach(k => delete qty[k]); save(); form.reset(); $('#people-box').hidden = true; render();
+      Object.keys(qty).forEach(k => delete qty[k]); save(); form.reset(); fill(); $('#people-box').hidden = true; render();
       show('ok', 'Thank you, your order for ' + money(total) + ' (before tax) was sent. We will confirm your dates and email your invoice with an e-Transfer request within one business day.');
     } catch (err) {
       show('err', (err.message || 'The order could not be sent.') + ' You can also call 226-280-5733 or email DerekD@tkotrss.com.');

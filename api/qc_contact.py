@@ -94,11 +94,14 @@ def submit(S, h, data):
     if mine >= PER_IP_HOUR or allc >= ALL_TEN_MIN:
         return 429, {'error': 'Too many messages were sent just now. Please try again later.'}
     with S.WRITE_LOCK:
-        c.execute('INSERT INTO web_contacts(created, created_ts, name, company, phone, email, department, message, page, '
+        cur = c.execute('INSERT INTO web_contacts(created, created_ts, name, company, phone, email, department, message, page, '
                   "ip_hash, status) VALUES(?,?,?,?,?,?,?,?,?,?,'new')",
                   (S.now(), now, f['name'], f['company'], f['phone'], f['email'], dept, f['message'], f['page'], iph))
         _notify(S, h, c)
         c.commit()
+    if dept == 'Training order':
+        import qc_training
+        qc_training.link_order(S, h, cur.lastrowid)   # shows under 'My training' when the buyer is logged in
     return 200, {'ok': True}
 
 
