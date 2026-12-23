@@ -21,7 +21,8 @@
       const r = await fetch('/api/training/admin/users', { cache: 'no-store' }), j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const wait = j.users.filter(u => u.kind === 'staff' && !u.staff_ok && u.active).length;
-      st.textContent = j.users.length ? j.users.length + ' account' + (j.users.length > 1 ? 's' : '') + (wait ? ', ' + wait + ' waiting for you to confirm as staff' : '') : 'Nobody has signed up yet.';
+      const pending = j.users.filter(u => u.status === 'pending' || (u.kind === 'staff' && !u.staff_ok && u.active)).length;
+      st.textContent = j.users.length ? j.users.length + ' account' + (j.users.length > 1 ? 's' : '') + (pending ? ', ' + pending + ' waiting for approval' : '') + '. Open Training admin after you log in on the training account page to approve employees, company profiles and AIAG settings.' : 'Nobody has signed up yet.';
       $('#ta').hidden = !j.users.length;
       body.replaceChildren(...j.users.map(u => {
         const tr = document.createElement('tr'), td = document.createElement('td');

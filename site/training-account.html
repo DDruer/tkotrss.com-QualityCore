@@ -10,11 +10,12 @@
 </head><body data-page="training">
 <!--#header-->
 <main>
-<section class="band soft" style="min-height:60vh"><div class="wrap"><div class="acctbox">
+<section class="band soft" style="min-height:60vh"><div class="wrap"><div class="acctbox" id="acct-box">
   <h1 id="acct-title">TKOT Training account</h1>
   <nav class="tabs" id="acct-tabs" aria-label="Log in or sign up"><a href="#login">Log in</a><a href="#signup">Sign up</a></nav>
 
   <form class="cf" data-view="login" novalidate>
+    <p class="small">Log in with your training email. A training administrator then sees requests, employees, company profiles and AIAG customer settings.</p>
     <div class="f"><label for="li-email">Email</label><input id="li-email" name="email" type="email" autocomplete="username" maxlength="200" required></div>
     <div class="f"><label for="li-pw">Password</label><input id="li-pw" name="password" type="password" autocomplete="current-password" maxlength="200" required></div>
     <button class="btn primary" type="submit" style="width:100%">Log in</button>
@@ -25,12 +26,19 @@
   <form class="cf" data-view="signup" hidden novalidate>
     <div class="f"><fieldset><legend>I am <span class="req">*</span></legend>
       <div class="checks" style="grid-template-columns:1fr">
-        <label><input type="radio" name="kind" value="client" checked>A client, company or student</label>
-        <label><input type="radio" name="kind" value="staff">TKOT / RSS staff (we confirm staff accounts)</label>
+        <label><input type="radio" name="role" value="student" checked>A client, company or student</label>
+        <label><input type="radio" name="role" value="employee">An employee of a customer company</label>
+        <label><input type="radio" name="role" value="company_admin">A company profile admin</label>
+        <label><input type="radio" name="role" value="staff">TKOT / RSS staff (we confirm staff accounts)</label>
       </div></fieldset></div>
+    <input type="hidden" name="kind" id="su-kind" value="client">
     <div class="row">
       <div class="f"><label for="su-name">Your name <span class="req">*</span></label><input id="su-name" name="name" autocomplete="name" maxlength="120" required></div>
       <div class="f"><label for="su-company">Company or school</label><input id="su-company" name="company" autocomplete="organization" maxlength="160"></div>
+    </div>
+    <div class="row">
+      <div class="f"><label for="su-title">Job title</label><input id="su-title" name="title" maxlength="80"></div>
+      <div class="f"><label for="su-dept">Department</label><input id="su-dept" name="department" maxlength="80"></div>
     </div>
     <div class="row">
       <div class="f"><label for="su-email">Email <span class="req">*</span></label><input id="su-email" name="email" type="email" autocomplete="username" maxlength="200" required></div>
@@ -40,7 +48,7 @@
       <div class="f"><label for="su-pw">Password <span class="req">*</span></label><input id="su-pw" name="password" type="password" autocomplete="new-password" maxlength="200" required></div>
       <div class="f"><label for="su-pw2">Password again <span class="req">*</span></label><input id="su-pw2" name="confirm" type="password" autocomplete="new-password" maxlength="200" required></div>
     </div>
-    <p class="small">At least 8 characters, with letters and numbers.</p>
+    <p class="small">At least 8 characters, with letters and numbers. New accounts wait for a training administrator to approve the request and set the company profile.</p>
     <div class="hp" aria-hidden="true"><label for="su-web">Leave this empty</label><input id="su-web" name="website" tabindex="-1" autocomplete="off"></div>
     <button class="btn sun" type="submit" style="width:100%">Create my account</button>
     <div class="result" role="status" aria-live="polite"></div>
@@ -66,8 +74,22 @@
 
   <div data-view="account" hidden>
     <div class="panel"><h3 id="me-name"></h3><p class="small" id="me-info" style="margin:0"></p>
+      <p class="small" id="me-wait" hidden>Your request is waiting for a training administrator to approve it and set your company profile.</p>
       <div class="btns"><a class="btn sun" href="/site/training.html">Order courses</a></div></div>
     <div class="panel" style="margin-top:14px"><h3>Your training orders</h3><div id="me-orders"><p class="small">Loading…</p></div></div>
+    <div id="train-admin" hidden>
+      <nav class="tabs train-admin-tabs" id="admin-tabs" aria-label="Training admin">
+        <a href="#admin-requests">Requests</a>
+        <a href="#admin-people">Employees and users</a>
+        <a href="#admin-companies">Company profiles</a>
+        <a href="#admin-settings">AIAG settings</a>
+      </nav>
+      <p class="small" id="admin-status" role="status"></p>
+      <div class="panel" id="admin-requests"></div>
+      <div class="panel" id="admin-people" hidden></div>
+      <div class="panel" id="admin-companies" hidden></div>
+      <div class="panel" id="admin-settings" hidden></div>
+    </div>
   </div>
 </div></div></section>
 </main>

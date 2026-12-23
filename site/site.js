@@ -28,7 +28,7 @@
     if (!u) return;
     document.querySelectorAll('[data-acct]').forEach(box => {
       const [a, b] = box.querySelectorAll('a');
-      a.textContent = 'My training'; a.href = '/site/training-account.html'; a.title = u.name;
+      a.textContent = u.admin ? 'Training admin' : 'My training'; a.href = '/site/training-account.html'; a.title = u.name;
       b.textContent = 'Log out'; b.href = '#';
       b.addEventListener('click', async e => {
         e.preventDefault();
@@ -65,7 +65,7 @@
       form.reset(); pick(document.body.dataset.defaultDept);
       show('ok', 'Thank you, your ' + (what || (build ? 'grant request' : 'message')) + ' was sent. We will get back to you within one business day.');
     } catch (err) {
-      show('err', (err && err.message ? err.message : 'The message could not be sent.') + ' You can also call 226-280-5733 or email DerekD@tkotrss.com.');
+      show('err', (err && err.message ? err.message : 'The message could not be sent.') + ' You can also call 226-280-5733 or email ddruer@tkotrss.com.');
     } finally { btn.disabled = false; btn.textContent = label; }
   };
 

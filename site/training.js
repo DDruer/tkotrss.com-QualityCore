@@ -112,7 +112,7 @@
       Object.keys(qty).forEach(k => delete qty[k]); save(); form.reset(); fill(); $('#people-box').hidden = true; render();
       show('ok', 'Thank you, your order for ' + money(total) + ' (before tax) was sent. We will confirm your dates and email your invoice with an e-Transfer request within one business day.');
     } catch (err) {
-      show('err', (err.message || 'The order could not be sent.') + ' You can also call 226-280-5733 or email DerekD@tkotrss.com.');
+      show('err', (err.message || 'The order could not be sent.') + ' You can also call 226-280-5733 or email ddruer@tkotrss.com.');
     } finally { btn.disabled = false; btn.textContent = 'Place order'; }
   });
 })();
